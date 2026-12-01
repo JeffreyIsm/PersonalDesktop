@@ -1,9 +1,9 @@
 name: Build installers
 
+# Manual test builds (installers as downloadable artifacts, unsigned for updates).
+# Real releases are published by release.yml when a version tag is pushed.
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 
 jobs:
   build:

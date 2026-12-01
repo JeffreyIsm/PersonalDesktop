@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "TickBit",
-  "version": "0.1.0",
+  "version": "../package.json",
   "identifier": "dev.daybit.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -72,6 +72,17 @@
     },
     "macOS": {
       "minimumSystemVersion": "11.0"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFCQjlCMEM5NDQwMjcyRDEKUldUUmNnSkV5YkM1Rzc2Nzc4UWt6K0pvOXhHV3RiZ2Fab1pmOStSZ0Nab2R1VndWbHFBWFdJZEkK",
+      "endpoints": [
+        "https://github.com/JeffreyIsm/PersonalDesktop/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

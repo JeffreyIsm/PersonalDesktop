@@ -55,6 +55,26 @@ npm run app:build
 
 Unsigned builds: Windows SmartScreen will warn on first run ("More info → Run anyway"); on macOS right-click the app → Open the first time (or sign/notarize with your Apple Developer ID).
 
+## Releasing an update
+
+TickBit updates itself from this repo's GitHub Releases. Pushing code does **not** update anyone; only a version tag does.
+
+1. Commit your changes, then bump the version and tag it in one step:
+   ```bash
+   npm version patch        # 0.1.0 → 0.1.1 (or: minor / major), creates commit + tag v0.1.1
+   git push --follow-tags
+   ```
+2. The **Release** workflow builds signed Windows/macOS installers and publishes them with `latest.json`.
+3. Installed copies check about a minute after startup and once a day (first moment after midnight). The update downloads in the background and the user clicks **Restart to update**.
+
+One-time setup: add two repository secrets (Settings → Secrets and variables → Actions):
+`TAURI_SIGNING_PRIVATE_KEY` (contents of your private key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+Keep the key and password backed up privately — if you lose them, existing installs can no longer verify new updates. Never commit them.
+
+Local `npm run app:build` keeps working without the key (update signing is only enabled in the release workflow via `src-tauri/tauri.release.conf.json`).
+
+Only copies that already include the updater (0.1.1+) update themselves; anyone on an older build needs the new installer once.
+
 ## Where things live
 
 - App data (database, mascots, logs): Windows `%APPDATA%\dev.daybit.desktop\`, macOS `~/Library/Application Support/dev.daybit.desktop/`. (The folder keeps the app's original working name, Daybit, so existing data carries over.)

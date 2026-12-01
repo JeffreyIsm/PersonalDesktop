@@ -33,6 +33,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(shortcuts::plugin())
         .plugin(autostart::plugin())
         .plugin(
@@ -57,6 +58,7 @@ pub fn run() {
                 db,
                 paths: AppPaths { data_dir, mascots_dir },
                 overlay: overlay::OverlayState::default(),
+                updater: platform::updater::UpdaterState::default(),
             });
             if let Err(e) = mascots::commands::seed_samples(&handle, false) {
                 log::warn!("sample mascots not seeded: {e}");
@@ -80,6 +82,14 @@ pub fn run() {
                     let mut a = overlay::Appearance::new("reminder", "Smoke test: click my ✕".into(), None);
                     a.duration_ms = 60_000;
                     overlay::show_now(&h, a);
+                });
+            }
+            // First update check about a minute after launch (never blocks startup).
+            {
+                let h = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(60));
+                    platform::updater::check_in_background(&h);
                 });
             }
             scheduler::start(handle);
@@ -162,6 +172,9 @@ pub fn run() {
             shell::main_hide,
             shell::app_quit,
             shell::open_studio,
+            platform::updater::update_status,
+            platform::updater::update_check,
+            platform::updater::update_install,
         ])
         .build(tauri::generate_context!())
         .expect("error while building TickBit");

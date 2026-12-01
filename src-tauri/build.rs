@@ -53,6 +53,9 @@ const COMMANDS: &[&str] = &[
     "main_hide",
     "app_quit",
     "open_studio",
+    "update_status",
+    "update_check",
+    "update_install",
 ];
 
 fn main() {

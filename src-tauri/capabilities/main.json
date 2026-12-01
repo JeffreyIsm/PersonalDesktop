@@ -56,6 +56,9 @@
     "allow-main-close",
     "allow-main-hide",
     "allow-app-quit",
-    "allow-open-studio"
+    "allow-open-studio",
+    "allow-update-status",
+    "allow-update-check",
+    "allow-update-install"
   ]
 }

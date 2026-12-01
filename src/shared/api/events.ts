@@ -12,6 +12,7 @@ export const EVENTS = {
   mascotHide: "mascot://hide",
   mascotLayout: "mascot://layout",
   studioOpen: "studio://open",
+  updateStatus: "update://status",
 } as const;
 
 export type Domain = "tasks" | "routines" | "reminders" | "mascots" | "settings";

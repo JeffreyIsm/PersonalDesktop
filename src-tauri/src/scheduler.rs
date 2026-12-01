@@ -31,6 +31,7 @@ pub fn start(app: AppHandle) {
                     let _ = app.emit(DAY_CHANGED, fmt_date(today));
                     data_changed(&app, Domain::Routines);
                     data_changed(&app, Domain::Tasks);
+                    crate::platform::updater::check_in_background(&app);
                 }
                 if let Err(e) = tick(&app) {
                     log::error!("scheduler tick failed: {e}");

@@ -10,6 +10,7 @@ import { ResizeHandles, Titlebar } from "@/shared/ui/Titlebar";
 import { Toaster, toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/cn";
 import type { Alert } from "@/shared/types";
+import { UpdateBanner } from "@/features/updates/UpdateBanner";
 
 export function App() {
   const settings = useSettingsSync();
@@ -96,6 +97,7 @@ export function App() {
             })}
           </nav>
           <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-4 pl-1 pr-3">
+            <UpdateBanner />
             <Suspense fallback={null}>
               <div key={active.id} className="animate-fade-up">
                 <Page />

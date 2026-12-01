@@ -11,6 +11,7 @@ pub const MASCOT_APPEAR: &str = "mascot://appear";
 pub const MASCOT_HIDE: &str = "mascot://hide";
 pub const MASCOT_LAYOUT: &str = "mascot://layout";
 pub const STUDIO_OPEN: &str = "studio://open";
+pub const UPDATE_STATUS: &str = "update://status";
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -7,6 +7,8 @@ import { isMac } from "@/shared/ui/Titlebar";
 import { toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/cn";
 import type { AppSettings } from "@/shared/types";
+import { updatesApi, useUpdateInfo, type UpdateInfo } from "@/features/updates/api";
+import { relativeFromNow } from "@/shared/lib/dates";
 
 const ACCENTS: Record<string, string> = { apricot: "#f2a65a", mint: "#5ccfa3", lilac: "#a99cf5", sky: "#6bb6f5", rose: "#f27a9b" };
 
@@ -137,6 +139,7 @@ export default function SettingsPage() {
         <Row label="Version" hint={info ? `${info.platform}` : undefined}>
           <span className="text-[12px] text-muted">{info?.version ?? "–"}</span>
         </Row>
+        <UpdatesRow />
         <Row label="Data folder" hint={<span className="break-all select-text">{info?.dataDir}</span>}>
           <span />
         </Row>
@@ -147,5 +150,42 @@ export default function SettingsPage() {
         </Row>
       </Card>
     </div>
+  );
+}
+
+function updateHint(u: UpdateInfo | null): string {
+  if (!u) return "Checks after startup and once a day.";
+  const checked = u.lastChecked ? ` · checked ${relativeFromNow(u.lastChecked)}` : "";
+  switch (u.status) {
+    case "checking":
+      return "Checking…";
+    case "upToDate":
+      return `You're on the latest version${checked}`;
+    case "downloading":
+      return `Downloading ${u.latestVersion}… ${Math.round(u.progress * 100)}%`;
+    case "ready":
+      return `Version ${u.latestVersion} is downloaded and ready`;
+    case "error":
+      return `Couldn't check for updates${checked}`;
+    default:
+      return "Checks after startup and once a day.";
+  }
+}
+
+function UpdatesRow() {
+  const u = useUpdateInfo();
+  const busy = u?.status === "checking" || u?.status === "downloading";
+  return (
+    <Row label="Updates" hint={<span title={u?.error ?? undefined}>{updateHint(u)}</span>}>
+      {u?.status === "ready" ? (
+        <Button size="sm" variant="primary" onClick={() => updatesApi.install().catch((e) => toast.error(errorMessage(e)))}>
+          Restart to update
+        </Button>
+      ) : (
+        <Button size="sm" disabled={busy} onClick={() => updatesApi.check().catch((e) => toast.error(errorMessage(e)))}>
+          {busy ? "Checking…" : "Check now"}
+        </Button>
+      )}
+    </Row>
   );
 }
