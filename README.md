@@ -1,0 +1,68 @@
+# Daybit
+
+A lightweight desktop productivity companion: tasks, daily routines, reminders, and a customizable animated pixel-art mascot that lives on your desktop.
+
+Built with **Tauri 2 · React 19 · TypeScript (strict) · Vite · Tailwind CSS v4 · Rust · SQLite**. Runs on **Windows and macOS**.
+
+## Features
+
+- **Daily view** combining today's routines, due/overdue tasks, upcoming events, and a 7-day progress strip.
+- **Tasks**: multiple lists (Personal, Work, University by default), priorities, due date/time with reminders, checklists with progress, drag-to-reorder, collapsible completed section.
+- **Routines**: daily, weekly, selected weekdays, every-N-days, monthly schedules; reminder times; enable/disable; per-day completion history, streaks, 30-day completion rate; automatically "reset" each scheduled day.
+- **Reminders & events** with multiple alert offsets ("Meeting in 5 minutes"), snooze, dismiss.
+- **Desktop mascot**: a transparent, frameless, always-on-top, non-focus-stealing window that appears for due routines/tasks/events, celebrates completions, and occasionally drops by with encouragement. Click it, double-click to open Daybit, right-click to dismiss. Speech-bubble buttons: Done / Snooze / Open. Transparent areas are click-through.
+- **Separate settings** for scheduled vs. random appearances: frequency, max per day, active hours, quiet hours, cooldown after dismissal, corner, monitor, size, display time, fullscreen avoidance.
+- **Mascot Studio** (its own window): pixel canvas (16–64 px), pencil/eraser/fill/eyedropper, mirror drawing, palette editing, layers (visibility, opacity, reorder), frames (add/duplicate/delete/drag-reorder, per-frame duration), onion skin, animation speed/loop, live preview, undo/redo, event→animation mapping, per-mascot voice lines, canvas resize, import/export.
+- **Three original sample mascots** (Mochi, Bolt, Sprout), each with 10 animations: Idle, Happy, Excited, Thinking, Confused, Sleepy, Sad, Encouraging, Celebrating, Reminding.
+- **Desktop integration**: frameless resizable floating window with adjustable opacity, dark/light/auto themes, accent colors, always-on-top toggle, remembered size/position (multi-monitor aware), system tray (show/hide, add task, mascot actions, quit), close-to-tray, launch at login, global shortcut (default `Ctrl/Cmd+Alt+Space`), native notifications, single-instance.
+
+## Run locally
+
+Prerequisites: Node 20+, Rust (stable), and the platform's Tauri prerequisites
+(Windows: Visual Studio C++ Build Tools + WebView2, both preinstalled on Windows 11; macOS: Xcode Command Line Tools).
+
+```bash
+npm install
+npm run app:dev        # starts Vite + the Tauri app with hot reload
+```
+
+Useful scripts:
+
+| Command | What it does |
+| --- | --- |
+| `npm run typecheck` | Strict TypeScript check |
+| `npm test` | Frontend unit tests (Vitest) |
+| `npm run test:rust` | Rust unit tests (repositories, schedules, alerts, mascot format) |
+| `npm run check:rust` | `cargo check` |
+| `npm run generate:mascots` | Rebuild the bundled sample mascots |
+| `npm run generate:icons` | Rebuild app icons from the pixel-art source |
+
+> Windows + Git Bash tip: if Vitest reports `Cannot read properties of undefined (reading 'config')`, your shell is using a lowercase drive path (`d:\…`). Run from PowerShell/cmd or `cd /D/...` so the drive letter is uppercase.
+
+## Build installers
+
+```bash
+npm run app:build
+```
+
+- **Windows** → `src-tauri/target/release/bundle/nsis/Daybit_0.1.0_x64-setup.exe` (per-user installer) and `src-tauri/target/release/bundle/msi/Daybit_0.1.0_x64_en-US.msi`.
+- **macOS** (must be built on a Mac) → `src-tauri/target/release/bundle/dmg/Daybit_0.1.0_aarch64.dmg` and `…/macos/Daybit.app`.
+
+`.github/workflows/build.yml` builds both on GitHub Actions (push a `v*` tag or run it manually) and uploads the installers as artifacts, so a friend on macOS can get a build without setting up Rust.
+
+Unsigned builds: Windows SmartScreen will warn on first run ("More info → Run anyway"); on macOS right-click the app → Open the first time (or sign/notarize with your Apple Developer ID).
+
+## Where things live
+
+- App data (database, mascots, logs): Windows `%APPDATA%\dev.daybit.desktop\`, macOS `~/Library/Application Support/dev.daybit.desktop/`.
+  - `daybit.sqlite3` — tasks, routines, reminders, settings, mascot metadata.
+  - `mascots/<id>/mascot.json` — mascot artwork (never stored in the database).
+- Exported mascots are single `.daybit-mascot.json` files (format: [docs/MASCOT_FORMAT.md](docs/MASCOT_FORMAT.md)).
+
+## Reminders and quitting
+
+Reminders, notifications and mascot appearances run in the background **as long as Daybit is running**, including when the window is closed to the tray. If you choose **Quit**, nothing runs until you open Daybit again. Enable **Launch at login** (Settings) so reminders resume after a reboot. Alerts are delivered up to 15 minutes late (e.g. after sleep), then skipped rather than flooding you.
+
+## Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module boundaries, data flow, how to add a feature, and how the codebase is prepared for future AI/agent features.

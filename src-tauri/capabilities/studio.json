@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "studio-window",
+  "description": "The mascot studio: mascot library commands only.",
+  "windows": ["studio"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-destroy",
+    "allow-mascots-list",
+    "allow-mascot-get",
+    "allow-mascot-save",
+    "allow-mascot-duplicate",
+    "allow-mascot-export",
+    "allow-mascot-import",
+    "allow-mascot-preview",
+    "allow-settings-get",
+    "allow-app-info"
+  ]
+}

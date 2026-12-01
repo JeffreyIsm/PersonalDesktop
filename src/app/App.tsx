@@ -1,0 +1,120 @@
+import { Suspense, useEffect } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Pin, PinOff } from "lucide-react";
+import { ROUTES } from "./routes";
+import { useUi } from "./uiStore";
+import { call } from "@/shared/api/ipc";
+import { EVENTS, useTauriEvent } from "@/shared/api/events";
+import { useSettingsStore, useSettingsSync } from "@/features/settings/store";
+import { IconButton } from "@/shared/ui/primitives";
+import { ResizeHandles, Titlebar } from "@/shared/ui/Titlebar";
+import { Toaster, toast } from "@/shared/ui/toast";
+import { cn } from "@/shared/lib/cn";
+import type { Alert } from "@/shared/types";
+
+export function App() {
+  const settings = useSettingsSync();
+  const update = useSettingsStore((s) => s.update);
+  const { route, setRoute, requestQuickAdd } = useUi();
+
+  useTauriEvent<string>(EVENTS.navigate, (r) => setRoute(r));
+  useTauriEvent(EVENTS.quickAdd, () => requestQuickAdd());
+  useTauriEvent<Alert>(EVENTS.alertFired, (a) => {
+    if (document.visibilityState === "visible") toast.info(a.body);
+  });
+
+  // Ctrl/Cmd + 1..5 switches pages, Ctrl/Cmd + N adds a task.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= ROUTES.length) {
+        e.preventDefault();
+        setRoute(ROUTES[n - 1]!.id);
+      } else if (e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        requestQuickAdd();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setRoute, requestQuickAdd]);
+
+  const active = ROUTES.find((r) => r.id === route) ?? ROUTES[0]!;
+  const Page = active.component;
+  const pinned = settings?.alwaysOnTop ?? false;
+
+  return (
+    <div className="h-full p-2">
+      <ResizeHandles />
+      <div className="window-glass flex h-full flex-col overflow-hidden">
+        <Titlebar
+          onClose={() => void call("main_close")}
+          left={
+            <div className="flex items-center gap-2 pl-1">
+              <span className="font-pixel text-[15px] leading-none tracking-wide text-accent">daybit</span>
+            </div>
+          }
+          title={<span className="text-faint font-normal">· {active.label}</span>}
+          right={
+            <IconButton
+              label={pinned ? "Unpin from top" : "Keep on top"}
+              size="sm"
+              active={pinned}
+              onClick={() => void update((s) => ({ ...s, alwaysOnTop: !s.alwaysOnTop }))}
+            >
+              {pinned ? <Pin size={13} /> : <PinOff size={13} />}
+            </IconButton>
+          }
+        />
+        <div className="flex min-h-0 flex-1">
+          <nav className="flex w-[52px] shrink-0 flex-col items-center gap-1 pb-3 pt-1">
+            {ROUTES.map((r, i) => {
+              const Icon = r.icon;
+              const on = r.id === active.id;
+              return (
+                <button
+                  key={r.id}
+                  title={`${r.label}  (Ctrl+${i + 1})`}
+                  aria-label={r.label}
+                  aria-current={on ? "page" : undefined}
+                  onClick={() => setRoute(r.id)}
+                  className={cn(
+                    "group relative flex size-9 items-center justify-center rounded-xl transition-colors duration-150",
+                    on ? "bg-surface-3 text-fg" : "text-faint hover:bg-surface-2 hover:text-fg",
+                    r.id === "settings" && "mt-auto",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "absolute -left-[7px] h-4 w-[3px] rounded-r-full bg-accent transition-[opacity,transform] duration-200",
+                      on ? "opacity-100" : "scale-y-0 opacity-0",
+                    )}
+                  />
+                  <Icon size={17} strokeWidth={on ? 2.2 : 1.9} />
+                </button>
+              );
+            })}
+          </nav>
+          <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-4 pl-1 pr-3">
+            <Suspense fallback={null}>
+              <div key={active.id} className="animate-fade-up">
+                <Page />
+              </div>
+            </Suspense>
+          </main>
+        </div>
+      </div>
+      <Toaster />
+    </div>
+  );
+}
+
+// Escape hides the window when nothing else handles it.
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !document.querySelector("[role=dialog]")) {
+    const el = document.activeElement as HTMLElement | null;
+    if (el && el.tagName !== "BODY") el.blur();
+    else void getCurrentWindow().hide();
+  }
+});

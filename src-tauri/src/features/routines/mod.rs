@@ -1,0 +1,5 @@
+//! Recurring routines with per-day completion history and streaks.
+pub mod commands;
+pub mod model;
+pub mod repo;
+pub mod schedule;
