@@ -32,6 +32,7 @@ export function OverlayApp() {
   const cache = useRef(new Map<string, Mascot>());
   const spriteRef = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const active = useRef(false);
   const leaving = useRef(false);
@@ -191,18 +192,26 @@ export function OverlayApp() {
   useLayoutEffect(() => {
     if (phase === "hidden") return;
     const report = () => {
-      const rects = [spriteRef.current, bubbleRef.current]
-        .filter((el): el is HTMLDivElement => !!el)
-        .map((el) => el.getBoundingClientRect())
-        // Padding covers parts that stick out of the boxes (e.g. the bubble's ✕ button).
-        .map((r) => ({ x: (r.x - 14) * dpr, y: (r.y - 14) * dpr, w: (r.width + 28) * dpr, h: (r.height + 28) * dpr }));
+      // Exactly the interactive elements (the ✕ sticks out of the bubble, so it
+      // is its own region), with a few pixels of slack, in physical pixels.
+      const PAD = 4;
+      const elements: [string, HTMLElement | null][] = [
+        ["sprite", spriteRef.current],
+        ["bubble", bubbleRef.current],
+        ["close", closeRef.current],
+      ];
+      const rects = elements.flatMap(([label, el]) => {
+        if (!el) return [];
+        const r = el.getBoundingClientRect();
+        return [{ label, x: (r.x - PAD) * dpr, y: (r.y - PAD) * dpr, w: (r.width + 2 * PAD) * dpr, h: (r.height + 2 * PAD) * dpr }];
+      });
       void call("mascot_overlay_hit_regions", { rects });
     };
     report();
     // Re-measure once the entrance transition has settled.
     const settle = window.setTimeout(report, 360);
     const ro = new ResizeObserver(report);
-    [spriteRef.current, bubbleRef.current].forEach((el) => el && ro.observe(el));
+    [spriteRef.current, bubbleRef.current, closeRef.current].forEach((el) => el && ro.observe(el));
     return () => {
       window.clearTimeout(settle);
       ro.disconnect();
@@ -262,6 +271,7 @@ export function OverlayApp() {
             alert={current.alert}
             tail={left ? "left" : "right"}
             tailUp={top}
+            closeRef={closeRef}
             onAction={act}
             onClose={dismiss}
           />

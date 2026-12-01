@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
 import type { Alert } from "@/shared/types";
@@ -11,6 +11,7 @@ export function SpeechBubble({
   tailUp,
   onAction,
   onClose,
+  closeRef,
 }: {
   message: string;
   alert: Alert | null;
@@ -18,6 +19,7 @@ export function SpeechBubble({
   tailUp: boolean;
   onAction: (a: "done" | "snooze" | "open") => void;
   onClose: () => void;
+  closeRef?: Ref<HTMLButtonElement>;
 }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
@@ -34,6 +36,7 @@ export function SpeechBubble({
     <div className="relative" style={{ filter: "drop-shadow(0 6px 0 rgb(0 0 0 / 0.18))" }}>
       <div className="relative border-[3px] border-[#2b2233] bg-[#fff8ec] px-3.5 py-2.5 text-[#2b2233]" style={{ borderRadius: 4, boxShadow: "inset -3px -3px 0 #f0e2c8" }}>
         <button
+          ref={closeRef}
           aria-label="Dismiss"
           onClick={onClose}
           className="absolute -right-2.5 -top-2.5 flex size-5 items-center justify-center border-2 border-[#2b2233] bg-[#fff8ec] text-[#2b2233] hover:bg-[#ffe1b8]"

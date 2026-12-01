@@ -36,6 +36,7 @@ Useful scripts:
 | `npm test` | Frontend unit tests (Vitest) |
 | `npm run test:rust` | Rust unit tests (repositories, schedules, alerts, mascot format) |
 | `npm run check:rust` | `cargo check` |
+| `npm run test:desktop` | Windows end-to-end check of the desktop mascot on the real screen (needs `npm run app:build` first and TickBit quit; moves the mouse for ~1 min) |
 | `npm run generate:mascots` | Rebuild the bundled sample mascots |
 | `npm run generate:icons` | Rebuild app icons from the pixel-art source |
 

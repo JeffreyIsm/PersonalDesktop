@@ -71,6 +71,17 @@ pub fn run() {
             if !(minimized || prefs.start_minimized) {
                 shell::show_main(&handle);
             }
+            // `--smoke-test`: show a long preview shortly after launch so
+            // scripts/smoke-overlay.ps1 can exercise the overlay end to end.
+            if std::env::args().any(|a| a == "--smoke-test") {
+                let h = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(8));
+                    let mut a = overlay::Appearance::new("reminder", "Smoke test: click my ✕".into(), None);
+                    a.duration_ms = 60_000;
+                    overlay::show_now(&h, a);
+                });
+            }
             scheduler::start(handle);
             Ok(())
         })

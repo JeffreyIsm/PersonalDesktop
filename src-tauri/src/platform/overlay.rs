@@ -72,12 +72,23 @@ impl Appearance {
     }
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Default)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct HitRect {
     pub x: f64,
     pub y: f64,
     pub w: f64,
     pub h: f64,
+    /// What the region is ("sprite", "bubble", "close"); used for logs and tests.
+    #[serde(default)]
+    pub label: String,
+}
+
+fn describe_regions(rects: &[HitRect]) -> String {
+    rects
+        .iter()
+        .map(|r| format!("{}({:.0},{:.0} {:.0}x{:.0})", r.label, r.x, r.y, r.w, r.h))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[derive(Default)]
@@ -447,16 +458,8 @@ fn start_hit_test_poller(app: AppHandle) {
                         .unwrap_or(true);
                     let ignore = !inside;
                     if ignoring != Some(ignore) {
-                        let regions: Vec<String> = state
-                            .overlay
-                            .hit_regions
-                            .lock()
-                            .map(|rs| rs.iter().map(|r| format!("({:.0},{:.0} {:.0}x{:.0})", r.x, r.y, r.w, r.h)).collect())
-                            .unwrap_or_default();
-                        log::debug!(
-                            "hit-test: cursor=({lx:.0},{ly:.0}) inside={inside} regions={}",
-                            regions.join(" ")
-                        );
+                        let regions = state.overlay.hit_regions.lock().map(|rs| describe_regions(&rs)).unwrap_or_default();
+                        log::debug!("hit-test: cursor=({lx:.0},{ly:.0}) inside={inside} regions={regions}");
                         let _ = w.set_ignore_cursor_events(ignore);
                         ignoring = Some(ignore);
                     }
@@ -516,8 +519,12 @@ pub fn mascot_overlay_resize(app: AppHandle, width: f64, height: f64) {
 #[tauri::command]
 pub fn mascot_overlay_hit_regions(app: AppHandle, rects: Vec<HitRect>) {
     let state = app.state::<AppState>();
+    let rects: Vec<HitRect> = rects.into_iter().take(16).collect();
+    if !rects.is_empty() {
+        log::debug!("hit regions: {}", describe_regions(&rects));
+    }
     if let Ok(mut r) = state.overlay.hit_regions.lock() {
-        *r = rects.into_iter().take(16).collect();
+        *r = rects;
     };
 }
 
