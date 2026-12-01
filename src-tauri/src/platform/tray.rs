@@ -7,18 +7,18 @@ use crate::platform::{overlay, shell};
 use crate::state::AppState;
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let toggle = MenuItem::with_id(app, "toggle", "Show / Hide Daybit", true, None::<&str>)?;
+    let toggle = MenuItem::with_id(app, "toggle", "Show / Hide TickBit", true, None::<&str>)?;
     let add = MenuItem::with_id(app, "add-task", "Add Task…", true, None::<&str>)?;
     let wave = MenuItem::with_id(app, "mascot-wave", "Say hi to your mascot", true, None::<&str>)?;
     let pause = MenuItem::with_id(app, "mascot-pause", "Pause mascot for 1 hour", true, None::<&str>)?;
     let studio = MenuItem::with_id(app, "studio", "Open Mascot Studio", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Daybit", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit TickBit", true, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&toggle, &add, &sep1, &wave, &pause, &studio, &sep2, &quit])?;
 
-    let mut builder = TrayIconBuilder::with_id("daybit-tray")
-        .tooltip("Daybit")
+    let mut builder = TrayIconBuilder::with_id("tickbit-tray")
+        .tooltip("TickBit")
         .menu(&menu)
         .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, event| match event.id.as_ref() {

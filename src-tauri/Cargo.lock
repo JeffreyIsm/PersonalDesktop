@@ -699,30 +699,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "daybit"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "fastrand",
- "log",
- "rusqlite",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-dialog",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-log",
- "tauri-plugin-notification",
- "tauri-plugin-single-instance",
- "tauri-plugin-window-state",
- "thiserror 2.0.21",
- "uuid",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "dbus"
 version = "0.9.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4104,6 +4080,30 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tickbit"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "fastrand",
+ "log",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-dialog",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-log",
+ "tauri-plugin-notification",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-window-state",
+ "thiserror 2.0.21",
+ "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

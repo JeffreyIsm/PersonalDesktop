@@ -41,8 +41,8 @@ export function SpeechBubble({
         >
           <X size={11} strokeWidth={3} />
         </button>
-        {alert && <p className="mb-0.5 font-pixel text-[11px] uppercase tracking-wider text-[#b0603a]">{alert.title}</p>}
-        <p className="font-pixel text-[15px] leading-[1.25]">
+        {alert && <p className="mb-0.5 font-sans text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#b0603a]">{alert.title}</p>}
+        <p className="font-sans text-[14px] font-medium leading-snug">
           {message.slice(0, shown)}
           <span className="invisible">{message.slice(shown)}</span>
         </p>
@@ -72,7 +72,7 @@ function PixelButton({ children, onClick, primary }: { children: React.ReactNode
     <button
       onClick={onClick}
       className={cn(
-        "border-2 border-[#2b2233] px-2 py-0.5 font-pixel text-[12.5px] leading-tight transition-transform active:translate-y-px",
+        "border-2 border-[#2b2233] px-2 py-0.5 font-sans text-[12px] font-semibold leading-tight transition-transform active:translate-y-px",
         primary ? "bg-[#f2a65a] text-[#2b2233] hover:brightness-105" : "bg-white text-[#2b2233] hover:bg-[#ffe9cc]",
       )}
       style={{ borderRadius: 3, boxShadow: "0 2px 0 #2b2233" }}

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { call } from "@/shared/api/ipc";
-import { EVENTS, useDataChanged, useTauriEvent } from "@/shared/api/events";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { EVENTS, useDataChanged } from "@/shared/api/events";
 import { cn } from "@/shared/lib/cn";
 import type { Appearance, AppSettings } from "@/shared/types";
 import { SpriteCanvas } from "../components/SpriteCanvas";
 import { resolveAnimation, type MascotProject } from "../engine/format";
 import { decodeMascot, type Mascot } from "../engine/model";
 import { SpeechBubble } from "./SpeechBubble";
+import { useDevicePixelRatio } from "@/shared/hooks/useDevicePixelRatio";
+import { playSfx, type Sfx } from "../sound";
 
 type Phase = "hidden" | "enter" | "shown" | "exit";
 
@@ -24,12 +27,14 @@ export function OverlayApp() {
   const [event, setEvent] = useState("idle");
   const [eventNonce, setEventNonce] = useState(0);
   const [hovered, setHovered] = useState(false);
+  const [corner, setCorner] = useState("bottom-right");
   const queue = useRef<Appearance[]>([]);
   const cache = useRef(new Map<string, Mascot>());
   const spriteRef = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const active = useRef(false);
+  const leaving = useRef(false);
 
   const loadSettings = useCallback(() => call<AppSettings>("settings_get").then(setSettings).catch(() => {}), []);
 
@@ -46,7 +51,6 @@ export function OverlayApp() {
 
   useEffect(() => {
     void loadSettings();
-    void call("mascot_overlay_ready");
   }, [loadSettings]);
   useDataChanged(["settings"], () => {
     cache.current.delete("__active__");
@@ -54,12 +58,35 @@ export function OverlayApp() {
   });
   useDataChanged(["mascots"], () => cache.current.clear());
 
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const sfx = useCallback((kind: Sfx) => {
+    const snd = settingsRef.current?.mascot.sound;
+    if (snd?.enabled) playSfx(kind, snd.volume);
+  }, []);
+
   const play = useCallback((ev: string) => {
     setEvent(ev);
     setEventNonce((n) => n + 1);
   }, []);
 
+  /** Puts an appearance on screen: mascot, corner, animation and sound. */
+  const present = useCallback(
+    (next: Appearance, m: Mascot) => {
+      setMascot(m);
+      setCurrent(next);
+      if (next.corner) setCorner(next.corner);
+      play(next.event);
+      const snd = settingsRef.current?.mascot.sound;
+      if (next.kind === "scheduled") sfx("reminder");
+      else if (next.kind === "celebration") sfx("celebrate");
+      else if (next.kind === "preview" || snd?.randomVisits) sfx("appear");
+    },
+    [play, sfx],
+  );
+
   const showNext = useCallback(async () => {
+    leaving.current = false;
     const next = queue.current.shift();
     if (!next) {
       active.current = false;
@@ -71,33 +98,75 @@ export function OverlayApp() {
     }
     const m = await loadMascotFor(next.mascotId).catch(() => null);
     if (!m) return showNext();
-    setMascot(m);
-    setCurrent(next);
-    play(next.event);
+    present(next, m);
     setPhase("enter");
-    requestAnimationFrame(() => requestAnimationFrame(() => setPhase("shown")));
-  }, [loadMascotFor, play]);
+    // A timer rather than requestAnimationFrame: rAF can stall while the window
+    // was hidden, which would leave the mascot stuck invisible.
+    window.setTimeout(() => setPhase((p) => (p === "enter" ? "shown" : p)), 30);
+  }, [loadMascotFor, present]);
 
   const leave = useCallback(() => {
+    if (leaving.current) return;
+    leaving.current = true;
     window.clearTimeout(timer.current);
     setPhase("exit");
     window.setTimeout(() => void showNext(), 240);
   }, [showNext]);
 
-  useTauriEvent<Appearance>(EVENTS.mascotAppear, (a) => {
+  const onAppear = (a: Appearance) => {
+    // Previews are user-initiated: show them right away instead of queueing.
+    if (a.kind === "preview") {
+      queue.current = queue.current.filter((q) => q.kind !== "preview");
+      if (active.current && current) {
+        // A reminder that was showing comes back after the preview.
+        if (current.kind === "scheduled") queue.current.unshift(current);
+        if (leaving.current) {
+          queue.current.unshift(a); // already exiting: shows right after
+          return;
+        }
+        // Swap in place (no exit/enter); the visit timer restarts with the new appearance.
+        void loadMascotFor(a.mascotId)
+          .then((m) => m && present(a, m))
+          .catch(() => {});
+        return;
+      }
+    }
     queue.current.push(a);
     if (!active.current) {
       active.current = true;
       void showNext();
     }
-  });
-  useTauriEvent(EVENTS.mascotHide, () => {
+  };
+  const onHide = () => {
     queue.current = [];
     active.current = false;
+    leaving.current = false;
     window.clearTimeout(timer.current);
     setCurrent(null);
     setPhase("hidden");
-  });
+  };
+
+  // Report "ready" only after the listeners exist; otherwise the first
+  // appearance sent to a freshly created window would be lost.
+  const handlers = useRef({ appear: onAppear, hide: onHide, layout: setCorner });
+  handlers.current = { appear: onAppear, hide: onHide, layout: setCorner };
+  useEffect(() => {
+    let fns: UnlistenFn[] = [];
+    let cancelled = false;
+    Promise.all([
+      listen<Appearance>(EVENTS.mascotAppear, (e) => handlers.current.appear(e.payload)),
+      listen(EVENTS.mascotHide, () => handlers.current.hide()),
+      listen<string>(EVENTS.mascotLayout, (e) => handlers.current.layout(e.payload)),
+    ]).then((list) => {
+      if (cancelled) return list.forEach((f) => f());
+      fns = list;
+      void call("mascot_overlay_ready");
+    });
+    return () => {
+      cancelled = true;
+      fns.forEach((f) => f());
+    };
+  }, []);
 
   // Auto-dismiss after the appearance's duration; paused while hovered.
   useEffect(() => {
@@ -107,12 +176,16 @@ export function OverlayApp() {
   }, [phase, current, hovered, leave]);
 
   // Size the OS window to fit the sprite and bubble.
+  // Sizes and regions go to Rust in *physical* pixels. devicePixelRatio is the
+  // page's real zoom (display scaling × Windows text size), which the OS-level
+  // scale factor alone does not capture.
+  const dpr = useDevicePixelRatio();
   const scale = settings?.mascot.scale ?? 4;
   const spriteW = (mascot?.width ?? 32) * scale;
   const spriteH = (mascot?.height ?? 32) * scale;
   useEffect(() => {
-    void call("mascot_overlay_resize", { width: Math.max(spriteW + 40, 300), height: spriteH + 176 });
-  }, [spriteW, spriteH]);
+    void call("mascot_overlay_resize", { width: Math.max(spriteW + 40, 300) * dpr, height: (spriteH + 176) * dpr });
+  }, [spriteW, spriteH, dpr]);
 
   // Report interactive regions so the rest of the window is click-through.
   useLayoutEffect(() => {
@@ -121,7 +194,8 @@ export function OverlayApp() {
       const rects = [spriteRef.current, bubbleRef.current]
         .filter((el): el is HTMLDivElement => !!el)
         .map((el) => el.getBoundingClientRect())
-        .map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }));
+        // Padding covers parts that stick out of the boxes (e.g. the bubble's ✕ button).
+        .map((r) => ({ x: (r.x - 14) * dpr, y: (r.y - 14) * dpr, w: (r.width + 28) * dpr, h: (r.height + 28) * dpr }));
       void call("mascot_overlay_hit_regions", { rects });
     };
     report();
@@ -133,20 +207,21 @@ export function OverlayApp() {
       window.clearTimeout(settle);
       ro.disconnect();
     };
-  }, [phase, current, mascot, scale]);
+  }, [phase, current, mascot, scale, dpr]);
 
-  const position = settings?.mascot.position ?? "bottom-right";
-  const top = position.startsWith("top");
-  const left = position.endsWith("left");
+  const top = corner.startsWith("top");
+  const left = corner.endsWith("left");
 
   const onSpriteClick = () => {
     if (!mascot || !current) return;
     play("click");
+    if (settings?.mascot.sound.clicks) sfx("click");
     const lines = mascot.messages.click?.length ? mascot.messages.click : CLICK_LINES;
     setCurrent({ ...current, message: pick(lines) ?? "Hi!", alert: current.alert, durationMs: Math.max(4000, current.durationMs / 2) });
   };
 
   const dismiss = () => {
+    if (settings?.mascot.sound.clicks) sfx("dismiss");
     if (current) void call("mascot_overlay_dismissed", { kind: current.kind });
     if (current?.alert) void call("mascot_overlay_action", { action: "dismiss", alert: current.alert });
     leave();
@@ -201,7 +276,7 @@ export function OverlayApp() {
             e.preventDefault();
             dismiss();
           }}
-          title="Click me · double-click to open Daybit · right-click to dismiss"
+          title="Click me · double-click to open TickBit · right-click to dismiss"
         >
           <SpriteCanvas mascot={mascot} animationId={animId} scale={scale} restartKey={eventNonce} onEnd={() => event !== "idle" && play("idle")} />
         </div>

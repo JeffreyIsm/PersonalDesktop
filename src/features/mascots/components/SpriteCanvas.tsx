@@ -3,6 +3,7 @@ import type { Mascot } from "../engine/model";
 import { frameAt } from "../engine/player";
 import { drawCrisp, frameToCanvas } from "../engine/render";
 import { cn } from "@/shared/lib/cn";
+import { crispScale, useDevicePixelRatio } from "@/shared/hooks/useDevicePixelRatio";
 
 /**
  * Plays one animation of a decoded mascot at an integer scale, pixel-perfect.
@@ -27,6 +28,8 @@ export function SpriteCanvas({
   className?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const dpr = useDevicePixelRatio();
+  const { device, css } = crispScale(scale, dpr);
   const onEndRef = useRef(onEnd);
   onEndRef.current = onEnd;
 
@@ -55,15 +58,15 @@ export function SpriteCanvas({
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [anim, frames, playing, mascot.width, mascot.height, restartKey]);
+  }, [anim, frames, playing, mascot.width, mascot.height, restartKey, device]);
 
   return (
     <canvas
       ref={canvas}
-      width={mascot.width * scale}
-      height={mascot.height * scale}
+      width={mascot.width * device}
+      height={mascot.height * device}
       className={cn("pixelated block", className)}
-      style={{ width: mascot.width * scale, height: mascot.height * scale }}
+      style={{ width: mascot.width * css, height: mascot.height * css }}
     />
   );
 }

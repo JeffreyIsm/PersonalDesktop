@@ -1,6 +1,6 @@
 # Architecture
 
-Daybit is a **modular monolith**: one process, one database, but code organized into features with narrow, explicit dependencies.
+TickBit is a **modular monolith**: one process, one database, but code organized into features with narrow, explicit dependencies.
 
 ```
 ┌───────────────────────── Webviews (React) ─────────────────────────┐

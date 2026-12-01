@@ -8,20 +8,24 @@ interface UiState {
   requestQuickAdd: () => void;
 }
 
+const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
+
 const initialRoute = (() => {
+  const fromUrl = params.get("route");
+  if (fromUrl) return fromUrl;
   try {
-    return localStorage.getItem("daybit.route") ?? "daily";
+    return localStorage.getItem("tickbit.route") ?? "daily";
   } catch {
     return "daily";
   }
 })();
 
 export const useUi = create<UiState>((set) => ({
-  route: initialRoute,
-  quickAddNonce: 0,
+  route: params.get("quickadd") ? "tasks" : initialRoute,
+  quickAddNonce: params.get("quickadd") ? 1 : 0,
   setRoute: (route) => {
     try {
-      localStorage.setItem("daybit.route", route);
+      localStorage.setItem("tickbit.route", route);
     } catch {
       /* storage unavailable */
     }

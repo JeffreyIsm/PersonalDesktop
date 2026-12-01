@@ -48,7 +48,7 @@ pub struct MascotSettings {
     pub active_mascot_id: Option<String>,
     /// Integer pixel scale for the desktop sprite.
     pub scale: u32,
-    /// `bottom-right` | `bottom-left` | `top-right` | `top-left`
+    /// `bottom-right` | `bottom-left` | `top-right` | `top-left` | `random` (new corner each visit)
     pub position: String,
     /// `primary` | `cursor` | monitor index as string ("0", "1", ...)
     pub monitor: String,
@@ -62,6 +62,7 @@ pub struct MascotSettings {
     pub quiet_end: String,
     pub scheduled: ScheduledAppearances,
     pub random: RandomAppearances,
+    pub sound: SoundSettings,
 }
 
 impl Default for MascotSettings {
@@ -81,7 +82,26 @@ impl Default for MascotSettings {
             quiet_end: "07:30".into(),
             scheduled: ScheduledAppearances::default(),
             random: RandomAppearances::default(),
+            sound: SoundSettings::default(),
         }
+    }
+}
+
+/// Chiptune sound effects played by the mascot overlay.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SoundSettings {
+    pub enabled: bool,
+    /// 0.0 – 1.0
+    pub volume: f64,
+    /// Random visits are silent by default so they never startle you.
+    pub random_visits: bool,
+    pub clicks: bool,
+}
+
+impl Default for SoundSettings {
+    fn default() -> Self {
+        Self { enabled: true, volume: 0.5, random_visits: false, clicks: true }
     }
 }
 
@@ -111,8 +131,9 @@ pub struct RandomAppearances {
     pub active_end: String,
     /// After the user dismisses a random visit, stay away this long.
     pub cooldown_after_dismiss_minutes: u32,
-    /// Mention unfinished routines/tasks instead of generic encouragement.
+    /// Sometimes mention unfinished routines/tasks instead of a random line.
     pub mention_unfinished: bool,
+    /// Lines the mascot picks from at random (anything: reminders, jokes, facts…).
     pub messages: Vec<String>,
 }
 
@@ -127,17 +148,20 @@ impl Default for RandomAppearances {
             cooldown_after_dismiss_minutes: 120,
             mention_unfinished: true,
             messages: vec![
-                "You're doing great. One small step at a time.".into(),
-                "Remember to stretch and drink some water!".into(),
+                "Posture check! Shoulders down, back straight.".into(),
+                "Have you had some water lately?".into(),
+                "Look away from the screen for 20 seconds.".into(),
                 "Progress, not perfection.".into(),
-                "Take a breath. You've got this.".into(),
+                "Fun fact: honey never spoils.".into(),
+                "What's one small thing you can finish right now?".into(),
+                "Stretch break? Your back will thank you.".into(),
                 "Tiny habits add up to big things.".into(),
             ],
         }
     }
 }
 
-const POSITIONS: &[&str] = &["bottom-right", "bottom-left", "top-right", "top-left"];
+const POSITIONS: &[&str] = &["bottom-right", "bottom-left", "top-right", "top-left", "random"];
 const THEMES: &[&str] = &["dark", "light", "system"];
 
 impl AppSettings {
@@ -171,8 +195,8 @@ impl AppSettings {
         validate::time(&m.quiet_start)?;
         validate::time(&m.quiet_end)?;
         let r = &mut m.random;
-        r.min_minutes_between = r.min_minutes_between.clamp(10, 24 * 60);
-        r.max_per_day = r.max_per_day.clamp(1, 30);
+        r.min_minutes_between = r.min_minutes_between.clamp(5, 24 * 60);
+        r.max_per_day = r.max_per_day.clamp(1, 200);
         r.cooldown_after_dismiss_minutes = r.cooldown_after_dismiss_minutes.clamp(0, 24 * 60);
         validate::time(&r.active_start)?;
         validate::time(&r.active_end)?;
@@ -181,11 +205,12 @@ impl AppSettings {
             .iter()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .take(50)
+            .take(200)
             .collect();
         if r.messages.iter().any(|s| s.chars().count() > 200) {
             return Err(invalid("messages must be under 200 characters"));
         }
+        m.sound.volume = m.sound.volume.clamp(0.0, 1.0);
         Ok(self)
     }
 }

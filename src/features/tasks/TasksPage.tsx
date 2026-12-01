@@ -18,7 +18,7 @@ export default function TasksPage() {
   const lists = useQuery(tasksApi.lists, ["tasks"]);
   const tasks = useQuery(tasksApi.all, ["tasks"]);
   const quickAddNonce = useUi((s) => s.quickAddNonce);
-  const [listId, setListId] = useState<string | null>(() => localStorage.getItem("daybit.list"));
+  const [listId, setListId] = useState<string | null>(() => localStorage.getItem("tickbit.list"));
   const [editing, setEditing] = useState<Task | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [listEditor, setListEditor] = useState<{ open: boolean; list: TaskList | null }>({ open: false, list: null });
@@ -29,7 +29,7 @@ export default function TasksPage() {
   const current = allLists.find((l) => l.id === listId) ?? allLists[0];
 
   useEffect(() => {
-    if (current) localStorage.setItem("daybit.list", current.id);
+    if (current) localStorage.setItem("tickbit.list", current.id);
   }, [current]);
 
   useEffect(() => {

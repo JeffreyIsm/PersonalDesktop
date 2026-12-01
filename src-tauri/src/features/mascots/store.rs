@@ -154,11 +154,11 @@ mod tests {
 
     #[test]
     fn save_read_duplicate_delete() {
-        let dir = std::env::temp_dir().join(format!("daybit-test-{}", validate::new_id()));
+        let dir = std::env::temp_dir().join(format!("tickbit-test-{}", validate::new_id()));
         fs::create_dir_all(&dir).unwrap();
         let db = Db::open_in_memory().unwrap();
         let project = json!({
-            "format": "daybit.mascot", "formatVersion": 1,
+            "format": "tickbit.mascot", "formatVersion": 1,
             "id": validate::new_id(), "name": "Blob", "width": 8, "height": 8,
             "palette": ["#00000000", "#ff00ff"],
             "layers": [{"id": "body", "name": "Body"}],

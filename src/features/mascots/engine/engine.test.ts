@@ -63,9 +63,13 @@ describe("model", () => {
     expect(back.animations[0]!.frames[0]!.cels.body![5]).toBe(3);
     expect(back.width).toBe(16);
   });
+  it("still reads files from the Daybit era", () => {
+    const old = { ...encodeMascot(createMascot("Old", 16)), format: "daybit.mascot" };
+    expect(decodeMascot(old).format).toBe("tickbit.mascot");
+  });
   it("rejects foreign files and future versions", () => {
     expect(() => migrateProject({ format: "other" })).toThrow();
-    expect(() => migrateProject({ format: "daybit.mascot", formatVersion: 99 })).toThrow();
+    expect(() => migrateProject({ format: "tickbit.mascot", formatVersion: 99 })).toThrow();
   });
   it("composites layers bottom to top", () => {
     const m = createMascot("Test", 16);

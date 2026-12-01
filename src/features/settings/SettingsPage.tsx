@@ -6,7 +6,6 @@ import { Button, Segmented, SectionLabel, Toggle } from "@/shared/ui/primitives"
 import { isMac } from "@/shared/ui/Titlebar";
 import { toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/cn";
-import { offsetLabel } from "@/shared/lib/dates";
 import type { AppSettings } from "@/shared/types";
 
 const ACCENTS: Record<string, string> = { apricot: "#f2a65a", mint: "#5ccfa3", lilac: "#a99cf5", sky: "#6bb6f5", rose: "#f27a9b" };
@@ -119,7 +118,7 @@ export default function SettingsPage() {
         <Row label="Always on top">
           <Toggle checked={settings.alwaysOnTop} onChange={(v) => patch((s) => ({ ...s, alwaysOnTop: v }))} />
         </Row>
-        <Row label="Close to tray" hint="The close button hides Daybit; reminders keep running.">
+        <Row label="Close to tray" hint="The close button sends TickBit to the tray and frees its memory; reminders keep running.">
           <Toggle checked={settings.closeToTray} onChange={(v) => patch((s) => ({ ...s, closeToTray: v }))} />
         </Row>
         <Row label="Launch at login">
@@ -133,27 +132,6 @@ export default function SettingsPage() {
         </Row>
       </Card>
 
-      <SectionLabel>Notifications</SectionLabel>
-      <Card>
-        <Row label="Desktop notifications" hint="Your mascot can appear even when these are off.">
-          <Toggle checked={settings.notificationsEnabled} onChange={(v) => patch((s) => ({ ...s, notificationsEnabled: v }))} />
-        </Row>
-        <Row label="Snooze length">
-          <Segmented
-            value={settings.snoozeMinutes}
-            onChange={(v) => patch((s) => ({ ...s, snoozeMinutes: v }))}
-            options={[5, 10, 15, 30].map((m) => ({ value: m, label: `${m}m` }))}
-          />
-        </Row>
-        <Row label="Default event alert" hint={settings.defaultEventOffsets.map(offsetLabel).join(", ") || "At time"}>
-          <Segmented
-            value={settings.defaultEventOffsets[0] ?? 0}
-            onChange={(v) => patch((s) => ({ ...s, defaultEventOffsets: [v] }))}
-            options={[0, 5, 10, 15, 30].map((m) => ({ value: m, label: m === 0 ? "0" : `${m}m` }))}
-          />
-        </Row>
-      </Card>
-
       <SectionLabel>About</SectionLabel>
       <Card>
         <Row label="Version" hint={info ? `${info.platform}` : undefined}>
@@ -162,7 +140,7 @@ export default function SettingsPage() {
         <Row label="Data folder" hint={<span className="break-all select-text">{info?.dataDir}</span>}>
           <span />
         </Row>
-        <Row label="Quit Daybit" hint="Reminders and the mascot stop until you open Daybit again.">
+        <Row label="Quit TickBit" hint="Reminders and the mascot stop until you open TickBit again.">
           <Button variant="danger" size="sm" icon={<Power size={13} />} onClick={() => void call("app_quit")}>
             Quit
           </Button>

@@ -1,10 +1,10 @@
-# `daybit.mascot` format (version 1)
+# `tickbit.mascot` format (version 1)
 
 A mascot is a single JSON document. It is pure data: no code, no external references. The same file is used on disk (`<app-data>/mascots/<id>/mascot.json`) and for import/export.
 
 ```jsonc
 {
-  "format": "daybit.mascot",        // required, constant
+  "format": "tickbit.mascot",        // required, constant
   "formatVersion": 1,               // required; readers reject versions newer than they support
   "id": "uuid",                     // required; regenerated on import/duplicate
   "name": "Mochi",

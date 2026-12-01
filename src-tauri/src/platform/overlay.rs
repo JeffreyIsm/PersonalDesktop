@@ -11,7 +11,7 @@ use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
-use crate::core::events::{MASCOT_APPEAR, MASCOT_HIDE};
+use crate::core::events::{MASCOT_APPEAR, MASCOT_HIDE, MASCOT_LAYOUT};
 use crate::core::time::{in_time_range, parse_time};
 use crate::features::reminders::model::{Alert, AlertSource};
 use crate::features::settings::model::MascotSettings;
@@ -20,6 +20,9 @@ use crate::platform::fullscreen;
 use crate::state::AppState;
 
 pub const LABEL: &str = "mascot";
+
+/// The overlay window (and its browser processes) is released this long after a visit.
+const IDLE_RELEASE: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +45,8 @@ pub struct Appearance {
     pub message: String,
     pub alert: Option<Alert>,
     pub duration_ms: u64,
+    /// Corner the overlay is anchored to for this visit (resolved from settings).
+    pub corner: String,
 }
 
 impl Appearance {
@@ -54,6 +59,7 @@ impl Appearance {
             message,
             alert,
             duration_ms: 12_000,
+            corner: String::new(),
         }
     }
     pub fn kind(mut self, kind: AppearanceKind) -> Self {
@@ -84,14 +90,20 @@ struct RandomBook {
 pub struct OverlayState {
     ready: AtomicBool,
     visible: AtomicBool,
+    creating: AtomicBool,
+    /// Bumped on every show/hide so a pending idle-release can tell it is stale.
+    generation: std::sync::atomic::AtomicU64,
     poller_running: AtomicBool,
     pending: Mutex<Vec<Appearance>>,
     last_shown: Mutex<Option<Instant>>,
     paused_until: Mutex<Option<Instant>>,
     random: Mutex<RandomBook>,
+    /// Interactive regions in *physical* pixels relative to the window's top-left.
     hit_regions: Mutex<Vec<HitRect>>,
-    /// Logical size requested by the overlay page.
+    /// Physical size requested by the overlay page.
     size: Mutex<(f64, f64)>,
+    /// Corner used for the current visit (stable while visible, even in random mode).
+    corner: Mutex<String>,
 }
 
 impl Default for OverlayState {
@@ -99,6 +111,8 @@ impl Default for OverlayState {
         Self {
             ready: AtomicBool::new(false),
             visible: AtomicBool::new(false),
+            creating: AtomicBool::new(false),
+            generation: std::sync::atomic::AtomicU64::new(0),
             poller_running: AtomicBool::new(false),
             pending: Mutex::new(Vec::new()),
             last_shown: Mutex::new(None),
@@ -106,6 +120,7 @@ impl Default for OverlayState {
             random: Mutex::new(RandomBook::default()),
             hit_regions: Mutex::new(Vec::new()),
             size: Mutex::new((300.0, 320.0)),
+            corner: Mutex::new("bottom-right".into()),
         }
     }
 }
@@ -151,6 +166,26 @@ impl OverlayState {
     }
 }
 
+const CORNERS: [&str; 4] = ["bottom-right", "bottom-left", "top-right", "top-left"];
+
+fn resolve_corner(m: &MascotSettings) -> String {
+    if m.position == "random" {
+        CORNERS[fastrand::usize(..CORNERS.len())].to_string()
+    } else {
+        m.position.clone()
+    }
+}
+
+fn current_corner(app: &AppHandle) -> String {
+    app.state::<AppState>().overlay.corner.lock().map(|c| c.clone()).unwrap_or_else(|_| "bottom-right".into())
+}
+
+fn set_corner(app: &AppHandle, corner: String) {
+    if let Ok(mut c) = app.state::<AppState>().overlay.corner.lock() {
+        *c = corner;
+    }
+}
+
 fn settings(app: &AppHandle) -> MascotSettings {
     app.state::<AppState>().db.with(settings_repo::load).map(|s| s.mascot).unwrap_or_default()
 }
@@ -165,20 +200,26 @@ pub fn in_quiet_hours(m: &MascotSettings) -> bool {
     }
 }
 
-/// Central policy for whether an appearance may be shown right now.
-pub fn allowed(app: &AppHandle, kind: AppearanceKind, source: Option<AlertSource>) -> bool {
-    let m = settings(app);
+/// Central policy: returns why an appearance must not be shown right now, if anything.
+pub fn blocked_reason(app: &AppHandle, kind: AppearanceKind, source: Option<AlertSource>) -> Option<&'static str> {
     if kind == AppearanceKind::Preview {
-        return true;
+        return None;
     }
+    let m = settings(app);
     let state = app.state::<AppState>();
-    if !m.enabled || state.overlay.is_paused() || in_quiet_hours(&m) {
-        return false;
+    if !m.enabled {
+        return Some("mascot disabled");
+    }
+    if state.overlay.is_paused() {
+        return Some("paused");
+    }
+    if in_quiet_hours(&m) {
+        return Some("quiet hours");
     }
     if m.avoid_fullscreen && fullscreen::foreground_is_fullscreen() {
-        return false;
+        return Some("fullscreen app in front");
     }
-    match kind {
+    let enabled = match kind {
         AppearanceKind::Scheduled => {
             m.scheduled.enabled
                 && match source {
@@ -191,17 +232,21 @@ pub fn allowed(app: &AppHandle, kind: AppearanceKind, source: Option<AlertSource
         AppearanceKind::Celebration => m.scheduled.celebrate_completions,
         AppearanceKind::Random => m.random.enabled,
         AppearanceKind::Preview => true,
-    }
+    };
+    (!enabled).then_some("turned off in settings")
+}
+
+pub fn allowed(app: &AppHandle, kind: AppearanceKind, source: Option<AlertSource>) -> bool {
+    blocked_reason(app, kind, source).is_none()
 }
 
 pub fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     if let Some(w) = app.get_webview_window(LABEL) {
         return Ok(w);
     }
-    let (w, h) = *app.state::<AppState>().overlay.size.lock().unwrap_or_else(|e| e.into_inner());
     let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("mascot.html".into()))
-        .title("Daybit Mascot")
-        .inner_size(w, h)
+        .title("TickBit Mascot")
+        .inner_size(300.0, 320.0)
         .transparent(true)
         .decorations(false)
         .shadow(false)
@@ -211,13 +256,15 @@ pub fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .focused(false)
         .focusable(false)
         .visible(false)
-        .visible_on_all_workspaces(false);
+        .visible_on_all_workspaces(false)
+        .additional_browser_args(crate::platform::BROWSER_ARGS);
     builder.build()
 }
 
 /// Queues/sends an appearance after checking the policy.
 pub fn request(app: &AppHandle, appearance: Appearance, source: Option<AlertSource>) -> bool {
-    if !allowed(app, appearance.kind, source) {
+    if let Some(reason) = blocked_reason(app, appearance.kind, source) {
+        log::info!("mascot {:?} appearance skipped: {reason}", appearance.kind);
         return false;
     }
     if appearance.kind == AppearanceKind::Random {
@@ -242,18 +289,22 @@ pub fn celebrate(app: &AppHandle, event: &str, title: &str) {
 
 pub fn show_now(app: &AppHandle, mut appearance: Appearance) {
     let state = app.state::<AppState>();
-    if appearance.kind != AppearanceKind::Celebration {
-        appearance.duration_ms = u64::from(settings(app).display_seconds) * 1000;
+    let m = settings(app);
+    // Real visits use the configured display time; previews/celebrations keep their own.
+    if matches!(appearance.kind, AppearanceKind::Scheduled | AppearanceKind::Random) {
+        appearance.duration_ms = u64::from(m.display_seconds) * 1000;
     }
+    state.overlay.generation.fetch_add(1, Ordering::SeqCst); // cancels any pending release
     if !state.overlay.ready.load(Ordering::SeqCst) {
         if let Ok(mut p) = state.overlay.pending.lock() {
             p.push(appearance);
         }
-        let _ = create_window(app);
+        spawn_create_window(app);
         return;
     }
     let Ok(window) = create_window(app) else { return };
     if !state.overlay.is_visible() {
+        set_corner(app, resolve_corner(&m));
         reposition(app);
         show_without_focus(&window);
         state.overlay.visible.store(true, Ordering::SeqCst);
@@ -262,6 +313,8 @@ pub fn show_now(app: &AppHandle, mut appearance: Appearance) {
     if let Ok(mut t) = state.overlay.last_shown.lock() {
         *t = Some(Instant::now());
     }
+    appearance.corner = current_corner(app);
+    schedule_watchdog(app, appearance.duration_ms);
     let _ = window.emit_to(LABEL, MASCOT_APPEAR, appearance);
 }
 
@@ -269,9 +322,58 @@ pub fn hide(app: &AppHandle) {
     let state = app.state::<AppState>();
     let _ = app.emit_to(LABEL, MASCOT_HIDE, ());
     if let Some(w) = app.get_webview_window(LABEL) {
-        let _ = w.hide();
+        hide_window(&w);
     }
     state.overlay.visible.store(false, Ordering::SeqCst);
+    schedule_release(app);
+}
+
+/// Builds the overlay off the calling thread (window creation inside a sync
+/// command can deadlock on Windows). Queued appearances play once it reports ready.
+fn spawn_create_window(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if app.get_webview_window(LABEL).is_some() || state.overlay.creating.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = create_window(&app) {
+            log::error!("could not create mascot window: {e}");
+        }
+        app.state::<AppState>().overlay.creating.store(false, Ordering::SeqCst);
+    });
+}
+
+/// Safety net: if the overlay page never reports a visit as finished (e.g. it
+/// crashed), hide it a minute after the visit should have ended.
+fn schedule_watchdog(app: &AppHandle, duration_ms: u64) {
+    let gen = app.state::<AppState>().overlay.generation.load(Ordering::SeqCst);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(duration_ms) + Duration::from_secs(60));
+        let state = app.state::<AppState>();
+        if state.overlay.generation.load(Ordering::SeqCst) == gen && state.overlay.is_visible() {
+            log::warn!("mascot visit did not finish on its own; hiding");
+            hide(&app);
+        }
+    });
+}
+
+/// Destroys the hidden overlay after `IDLE_RELEASE` unless it was shown again.
+fn schedule_release(app: &AppHandle) {
+    let gen = app.state::<AppState>().overlay.generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(IDLE_RELEASE);
+        let state = app.state::<AppState>();
+        if state.overlay.generation.load(Ordering::SeqCst) != gen || state.overlay.is_visible() {
+            return;
+        }
+        if let Some(w) = app.get_webview_window(LABEL) {
+            state.overlay.ready.store(false, Ordering::SeqCst);
+            let _ = w.destroy();
+        }
+    });
 }
 
 /// Places the overlay in the configured corner of the configured monitor.
@@ -289,41 +391,34 @@ pub fn reposition(app: &AppHandle) {
     .or_else(|| app.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else { return };
 
+    // The page reports its size in physical pixels (it knows its real zoom,
+    // which includes Windows text scaling); only the user's edge offset is logical.
     let scale = monitor.scale_factor();
-    let (lw, lh) = *app.state::<AppState>().overlay.size.lock().unwrap_or_else(|e| e.into_inner());
-    let (w, h) = ((lw * scale).round() as i32, (lh * scale).round() as i32);
+    let (pw, ph) = *app.state::<AppState>().overlay.size.lock().unwrap_or_else(|e| e.into_inner());
+    let (w, h) = (pw.round() as i32, ph.round() as i32);
     let area = monitor.work_area();
     let (ax, ay) = (area.position.x, area.position.y);
     let (aw, ah) = (area.size.width as i32, area.size.height as i32);
     let (ox, oy) = ((f64::from(m.offset_x) * scale) as i32, (f64::from(m.offset_y) * scale) as i32);
-    let x = if m.position.ends_with("left") { ax + ox } else { ax + aw - w - ox };
-    let y = if m.position.starts_with("top") { ay + oy } else { ay + ah - h - oy };
+    let corner = current_corner(app);
+    let x = if corner.ends_with("left") { ax + ox } else { ax + aw - w - ox };
+    let y = if corner.starts_with("top") { ay + oy } else { ay + ah - h - oy };
     let _ = window.set_size(PhysicalSize::new(w.max(1) as u32, h.max(1) as u32));
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
-#[cfg(windows)]
+/// Shows the overlay through tao so its cached visibility always matches the
+/// real window. (Raw Win32 ShowWindow desynced that cache, and tao's next style
+/// update — e.g. toggling click-through — silently hid the window again.)
+/// The window is built non-focusable (WS_EX_NOACTIVATE on Windows), so showing
+/// it does not take keyboard focus.
 fn show_without_focus(window: &WebviewWindow) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE,
-    };
-    match window.hwnd() {
-        Ok(hwnd) => unsafe {
-            let h = hwnd.0 as _;
-            ShowWindow(h, SW_SHOWNOACTIVATE);
-            SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        },
-        Err(_) => {
-            let _ = window.show();
-        }
-    }
-}
-
-#[cfg(not(windows))]
-fn show_without_focus(window: &WebviewWindow) {
-    // The window is built with `focusable(false)`, so showing it does not take focus.
     let _ = window.show();
     let _ = window.set_always_on_top(true);
+}
+
+fn hide_window(window: &WebviewWindow) {
+    let _ = window.hide();
 }
 
 /// While visible, toggles click-through so only the sprite and bubble capture
@@ -331,16 +426,19 @@ fn show_without_focus(window: &WebviewWindow) {
 fn start_hit_test_poller(app: AppHandle) {
     let state = app.state::<AppState>();
     if state.overlay.poller_running.swap(true, Ordering::SeqCst) {
+        log::debug!("hit-test poller already running");
         return;
     }
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
         let mut ignoring: Option<bool> = None;
+        log::debug!("hit-test poller started");
         while state.overlay.is_visible() {
             if let (Some(w), Ok(cursor)) = (app.get_webview_window(LABEL), app.cursor_position()) {
-                if let (Ok(pos), Ok(scale)) = (w.outer_position(), w.scale_factor()) {
-                    let lx = (cursor.x - f64::from(pos.x)) / scale;
-                    let ly = (cursor.y - f64::from(pos.y)) / scale;
+                if let Ok(pos) = w.outer_position() {
+                    // Cursor and regions are both physical pixels: no DPI conversion needed.
+                    let lx = cursor.x - f64::from(pos.x);
+                    let ly = cursor.y - f64::from(pos.y);
                     let inside = state
                         .overlay
                         .hit_regions
@@ -349,6 +447,16 @@ fn start_hit_test_poller(app: AppHandle) {
                         .unwrap_or(true);
                     let ignore = !inside;
                     if ignoring != Some(ignore) {
+                        let regions: Vec<String> = state
+                            .overlay
+                            .hit_regions
+                            .lock()
+                            .map(|rs| rs.iter().map(|r| format!("({:.0},{:.0} {:.0}x{:.0})", r.x, r.y, r.w, r.h)).collect())
+                            .unwrap_or_default();
+                        log::debug!(
+                            "hit-test: cursor=({lx:.0},{ly:.0}) inside={inside} regions={}",
+                            regions.join(" ")
+                        );
                         let _ = w.set_ignore_cursor_events(ignore);
                         ignoring = Some(ignore);
                     }
@@ -357,7 +465,21 @@ fn start_hit_test_poller(app: AppHandle) {
             std::thread::sleep(Duration::from_millis(40));
         }
         state.overlay.poller_running.store(false, Ordering::SeqCst);
+        log::debug!("hit-test poller stopped");
     });
+}
+
+/// Placement settings changed: pick the corner again and move a visible overlay live.
+pub fn relayout(app: &AppHandle) {
+    set_corner(app, resolve_corner(&settings(app)));
+    reposition(app);
+    let _ = app.emit_to(LABEL, MASCOT_LAYOUT, current_corner(app));
+}
+
+/// Hides the overlay immediately (e.g. ending a placement preview).
+#[tauri::command]
+pub fn mascot_hide(app: AppHandle) {
+    hide(&app);
 }
 
 // ---------------- commands used by the overlay window ----------------
@@ -385,7 +507,8 @@ pub fn mascot_overlay_done(app: AppHandle) {
 pub fn mascot_overlay_resize(app: AppHandle, width: f64, height: f64) {
     let state = app.state::<AppState>();
     if let Ok(mut s) = state.overlay.size.lock() {
-        *s = (width.clamp(120.0, 900.0), height.clamp(120.0, 900.0));
+        // Physical pixels; generous upper bound for large sprites on 4K / 300% displays.
+        *s = (width.clamp(120.0, 3000.0), height.clamp(120.0, 3000.0));
     }
     reposition(&app);
 }

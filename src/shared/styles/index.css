@@ -122,7 +122,6 @@ button {
 
 .pixelated {
   image-rendering: pixelated;
-  image-rendering: crisp-edges;
 }
 
 /* The floating window: rounded glass panel inside a transparent OS window. */

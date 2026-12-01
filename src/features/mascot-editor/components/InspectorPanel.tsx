@@ -251,7 +251,7 @@ function DetailsTab() {
           </Button>
         </div>
       </Field>
-      <p className="text-[11px] text-faint">Format: daybit.mascot v{mascot.formatVersion}</p>
+      <p className="text-[11px] text-faint">Format: tickbit.mascot v{mascot.formatVersion}</p>
     </div>
   );
 }

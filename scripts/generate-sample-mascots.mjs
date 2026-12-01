@@ -1,5 +1,5 @@
 // Generates the bundled sample mascots (assets/sample-mascots/*.json) in the
-// daybit.mascot v1 format. Art is built from simple shape primitives plus
+// tickbit.mascot v1 format. Art is built from simple shape primitives plus
 // hand-drawn ASCII patches for faces and effects, on three layers:
 // body / face / fx. Run: npm run generate:mascots [-- --preview <dir>]
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -363,12 +363,12 @@ function build(def) {
   }));
   return {
     project: {
-      format: "daybit.mascot",
+      format: "tickbit.mascot",
       formatVersion: 1,
       id: def.id,
       name: def.name,
       description: def.description,
-      author: "Daybit",
+      author: "TickBit",
       width: W,
       height: H,
       palette: def.palette,

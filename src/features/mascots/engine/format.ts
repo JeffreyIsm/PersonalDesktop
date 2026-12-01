@@ -1,12 +1,14 @@
 /**
- * The `daybit.mascot` asset format (v1). See docs/MASCOT_FORMAT.md.
+ * The `tickbit.mascot` asset format (v1). See docs/MASCOT_FORMAT.md.
  *
  * Artwork is pure data: a palette, layers, animations made of frames, and
  * frames made of per-layer "cels" (RLE-encoded palette indices). Events map
  * app moments (task completed, reminder…) to animations, so the set of
  * expressions is never hardcoded.
  */
-export const MASCOT_FORMAT = "daybit.mascot";
+export const MASCOT_FORMAT = "tickbit.mascot";
+/** Written by earlier versions (the app was called Daybit). Still readable. */
+export const LEGACY_MASCOT_FORMATS = ["daybit.mascot"];
 export const MASCOT_FORMAT_VERSION = 1;
 
 export interface LayerDef {
@@ -113,8 +115,9 @@ export function resolveAnimation(project: { animations: { id: string }[]; events
 
 /** Upgrades older versions. Only v1 exists; future versions add steps here. */
 export function migrateProject(raw: unknown): MascotProject {
-  const p = raw as Partial<MascotProject>;
-  if (!p || p.format !== MASCOT_FORMAT) throw new Error("Not a Daybit mascot file");
+  const p = { ...(raw as Partial<MascotProject>) };
+  if (LEGACY_MASCOT_FORMATS.includes(p.format as string)) p.format = MASCOT_FORMAT;
+  if (!p || p.format !== MASCOT_FORMAT) throw new Error("Not a TickBit mascot file");
   if (!p.formatVersion || p.formatVersion > MASCOT_FORMAT_VERSION) {
     throw new Error(`Unsupported mascot format version ${p.formatVersion}`);
   }

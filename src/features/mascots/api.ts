@@ -10,8 +10,10 @@ export const mascotsApi = {
   remove: (id: string) => call<void>("mascot_delete", { id }),
   exportToFile: (id: string) => call<string | null>("mascot_export", { id }),
   importFromFile: () => call<MascotMeta | null>("mascot_import"),
-  preview: (event: string, message?: string, mascotId?: string) =>
-    call<void>("mascot_preview", { event, message: message ?? null, mascotId: mascotId ?? null }),
+  /** Shows the mascot now. Without `durationMs` it stays for the configured display time. */
+  preview: (event: string, message?: string, mascotId?: string, durationMs?: number) =>
+    call<void>("mascot_preview", { event, message: message ?? null, mascotId: mascotId ?? null, durationMs: durationMs ?? null }),
+  hide: () => call<void>("mascot_hide"),
   restoreSamples: () => call<number>("mascots_restore_samples"),
   pause: (minutes: number) => call<void>("mascot_pause", { minutes }),
   openStudio: (mascotId?: string) => call<void>("open_studio", { mascotId: mascotId ?? null }),

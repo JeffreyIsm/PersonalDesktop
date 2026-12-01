@@ -1,4 +1,4 @@
-//! Validation for the `daybit.mascot` asset format (see docs/MASCOT_FORMAT.md).
+//! Validation for the `tickbit.mascot` asset format (see docs/MASCOT_FORMAT.md).
 //!
 //! The backend is the authority on what gets persisted: every project saved or
 //! imported is structurally checked here, including decoding each cel's pixels.
@@ -11,7 +11,9 @@ use serde_json::Value;
 use crate::core::validate;
 use crate::error::{invalid, AppResult};
 
-pub const FORMAT_ID: &str = "daybit.mascot";
+pub const FORMAT_ID: &str = "tickbit.mascot";
+/// Format ids written by earlier versions (the app was called Daybit). Still accepted.
+pub const LEGACY_FORMAT_IDS: &[&str] = &["daybit.mascot"];
 pub const CURRENT_VERSION: u32 = 1;
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 
@@ -105,6 +107,12 @@ pub fn decode_rle(data: &str, expected_len: usize, palette_len: usize) -> AppRes
 /// Upgrades older format versions in place. Only v1 exists today; future
 /// versions add arms here so old exports keep importing.
 pub fn migrate(value: &mut Value) -> AppResult<()> {
+    if let Some(obj) = value.as_object_mut() {
+        let legacy = obj.get("format").and_then(Value::as_str).is_some_and(|f| LEGACY_FORMAT_IDS.contains(&f));
+        if legacy {
+            obj.insert("format".into(), Value::String(FORMAT_ID.into()));
+        }
+    }
     let version = value.get("formatVersion").and_then(Value::as_u64).unwrap_or(0) as u32;
     if version == 0 || version > CURRENT_VERSION {
         return Err(invalid(format!(
@@ -116,8 +124,8 @@ pub fn migrate(value: &mut Value) -> AppResult<()> {
 
 pub fn validate_project(value: &Value) -> AppResult<ProjectSummary> {
     let p: Project = serde_json::from_value(value.clone()).map_err(|e| invalid(format!("not a valid mascot: {e}")))?;
-    if p.format != FORMAT_ID {
-        return Err(invalid("not a Daybit mascot file"));
+    if p.format != FORMAT_ID && !LEGACY_FORMAT_IDS.contains(&p.format.as_str()) {
+        return Err(invalid("not a TickBit mascot file"));
     }
     if p.format_version == 0 || p.format_version > CURRENT_VERSION {
         return Err(invalid("unsupported mascot format version"));
@@ -224,6 +232,15 @@ mod tests {
         let mut v = sample();
         v["events"]["click"] = json!("nope");
         assert!(validate_project(&v).is_err());
+    }
+
+    #[test]
+    fn legacy_format_id_is_migrated() {
+        let mut v = sample();
+        v["format"] = json!("daybit.mascot");
+        assert!(validate_project(&v).is_ok());
+        migrate(&mut v).unwrap();
+        assert_eq!(v["format"], FORMAT_ID);
     }
 
     #[test]

@@ -49,10 +49,12 @@
     "allow-mascot-preview",
     "allow-mascots-restore-samples",
     "allow-mascot-pause",
+    "allow-mascot-hide",
     "allow-settings-get",
     "allow-settings-update",
     "allow-app-info",
     "allow-main-close",
+    "allow-main-hide",
     "allow-app-quit",
     "allow-open-studio"
   ]

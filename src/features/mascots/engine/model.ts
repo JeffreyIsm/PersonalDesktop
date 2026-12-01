@@ -85,7 +85,7 @@ export function createMascot(name: string, size: number): Mascot {
     frames: [blankFrame(base, 300)],
   }));
   return {
-    format: "daybit.mascot",
+    format: "tickbit.mascot",
     formatVersion: 1,
     id: crypto.randomUUID(),
     name,

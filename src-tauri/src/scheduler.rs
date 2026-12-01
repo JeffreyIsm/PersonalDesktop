@@ -19,7 +19,7 @@ const TICK: Duration = Duration::from_secs(20);
 
 pub fn start(app: AppHandle) {
     std::thread::Builder::new()
-        .name("daybit-scheduler".into())
+        .name("tickbit-scheduler".into())
         .spawn(move || {
             std::thread::sleep(Duration::from_secs(4));
             let mut last_day = Local::now().date_naive();

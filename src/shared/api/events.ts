@@ -10,6 +10,7 @@ export const EVENTS = {
   dayChanged: "app://day-changed",
   mascotAppear: "mascot://appear",
   mascotHide: "mascot://hide",
+  mascotLayout: "mascot://layout",
   studioOpen: "studio://open",
 } as const;
 

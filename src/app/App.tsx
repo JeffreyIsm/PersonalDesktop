@@ -1,5 +1,4 @@
 import { Suspense, useEffect } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Pin, PinOff } from "lucide-react";
 import { ROUTES } from "./routes";
 import { useUi } from "./uiStore";
@@ -52,7 +51,7 @@ export function App() {
           onClose={() => void call("main_close")}
           left={
             <div className="flex items-center gap-2 pl-1">
-              <span className="font-pixel text-[15px] leading-none tracking-wide text-accent">daybit</span>
+              <span className="font-pixel text-[15px] leading-none tracking-wide text-accent">tickbit</span>
             </div>
           }
           title={<span className="text-faint font-normal">· {active.label}</span>}
@@ -115,6 +114,6 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !document.querySelector("[role=dialog]")) {
     const el = document.activeElement as HTMLElement | null;
     if (el && el.tagName !== "BODY") el.blur();
-    else void getCurrentWindow().hide();
+    else void call("main_hide");
   }
 });

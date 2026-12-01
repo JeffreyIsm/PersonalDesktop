@@ -199,6 +199,48 @@ export function SectionLabel({ children, right }: { children: ReactNode; right?:
   );
 }
 
+/** Compact number input with − / + buttons. Clamps to [min, max] on commit. */
+export function NumberStepper({
+  value,
+  onChange,
+  min,
+  max,
+  step = 1,
+  suffix,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  min: number;
+  max: number;
+  step?: number;
+  suffix?: string;
+}) {
+  const clamp = (v: number) => Math.max(min, Math.min(max, Math.round(v)));
+  return (
+    <div className="inline-flex h-7 items-center rounded-lg border border-line bg-surface">
+      <button aria-label="Decrease" className="h-full w-7 text-muted hover:text-fg disabled:opacity-30" disabled={value <= min} onClick={() => onChange(clamp(value - step))}>
+        −
+      </button>
+      <input
+        key={value}
+        defaultValue={value}
+        inputMode="numeric"
+        onBlur={(e) => {
+          const n = Number(e.target.value);
+          if (Number.isFinite(n) && clamp(n) !== value) onChange(clamp(n));
+          else e.target.value = String(value);
+        }}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        className="w-10 bg-transparent text-center text-[12.5px] tabular-nums outline-none"
+      />
+      {suffix && <span className="pr-1 text-[11.5px] text-faint">{suffix}</span>}
+      <button aria-label="Increase" className="h-full w-7 text-muted hover:text-fg disabled:opacity-30" disabled={value >= max} onClick={() => onChange(clamp(value + step))}>
+        +
+      </button>
+    </div>
+  );
+}
+
 export function Kbd({ children }: { children: ReactNode }) {
   return (
     <kbd className="rounded border border-line bg-surface px-1.5 py-px font-sans text-[11px] text-muted">{children}</kbd>

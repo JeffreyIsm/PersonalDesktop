@@ -78,8 +78,8 @@ pub async fn mascot_export(app: AppHandle, state: State<'_, AppState>, id: Strin
         .dialog()
         .file()
         .set_title("Export mascot")
-        .add_filter("Daybit mascot", &["json"])
-        .set_file_name(format!("{safe}.daybit-mascot.json"))
+        .add_filter("TickBit mascot", &["json"])
+        .set_file_name(format!("{safe}.tickbit-mascot.json"))
         .blocking_save_file();
     let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
     fs::write(&path, serde_json::to_vec_pretty(&project)?)?;
@@ -92,7 +92,7 @@ pub async fn mascot_import(app: AppHandle, state: State<'_, AppState>) -> AppRes
         .dialog()
         .file()
         .set_title("Import mascot")
-        .add_filter("Daybit mascot", &["json"])
+        .add_filter("TickBit mascot", &["json"])
         .blocking_pick_file();
     let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
     let len = fs::metadata(&path)?.len() as usize;
@@ -109,14 +109,28 @@ pub async fn mascot_import(app: AppHandle, state: State<'_, AppState>) -> AppRes
 
 /// Shows the overlay immediately with a given event (used for previews/tests).
 #[tauri::command]
-pub fn mascot_preview(app: AppHandle, event: String, message: Option<String>, mascot_id: Option<String>) -> AppResult<()> {
+pub fn mascot_preview(
+    app: AppHandle,
+    event: String,
+    message: Option<String>,
+    mascot_id: Option<String>,
+    duration_ms: Option<u64>,
+) -> AppResult<()> {
     validate::text(&event, "event", 60)?;
     if let Some(id) = &mascot_id {
         validate::id(id)?;
     }
     let message = message.unwrap_or_else(|| "Hi there! This is how I'll show up.".into());
     validate::text(&message, "message", 200)?;
-    overlay::show_now(&app, overlay::Appearance::new(&event, message, None).with_mascot(mascot_id));
+    let mut appearance = overlay::Appearance::new(&event, message, None).with_mascot(mascot_id);
+    appearance.duration_ms = match duration_ms {
+        Some(ms) => ms.clamp(1_000, 30 * 60_000),
+        None => {
+            let state = app.state::<AppState>();
+            u64::from(state.db.with(settings::repo::load)?.mascot.display_seconds) * 1000
+        }
+    };
+    overlay::show_now(&app, appearance);
     Ok(())
 }
 

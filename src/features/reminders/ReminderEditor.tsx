@@ -20,6 +20,7 @@ function defaultStart(): string {
 
 export function ReminderEditor({ open, onClose, reminder }: { open: boolean; onClose: () => void; reminder: Reminder | null }) {
   const defaultOffsets = useSettingsStore((s) => s.settings?.defaultEventOffsets ?? [5]);
+  const updateSettings = useSettingsStore((s) => s.update);
   const [form, setForm] = useState<ReminderInput>({ title: "", notes: "", kind: "event", startsAt: defaultStart(), offsets: [5] });
 
   useEffect(() => {
@@ -42,6 +43,8 @@ export function ReminderEditor({ open, onClose, reminder }: { open: boolean; onC
     try {
       if (reminder) await remindersApi.update(reminder.id, form);
       else await remindersApi.create(form);
+      // Remember this alert choice for the next new event.
+      if (form.offsets.join() !== defaultOffsets.join()) void updateSettings((s) => ({ ...s, defaultEventOffsets: form.offsets })).catch(() => {});
       onClose();
     } catch (e) {
       toast.error(errorMessage(e));

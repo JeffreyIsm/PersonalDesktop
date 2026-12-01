@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Copy, Download, MonitorUp, Palette, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 import { mascotsApi } from "./api";
 import { MASCOT_EVENTS, resolveAnimation, type MascotMeta } from "./engine/format";
@@ -37,6 +37,15 @@ export default function MascotsPage() {
   const { settings, update } = useSettingsStore();
   const [selected, setSelected] = useState<string | null>(null);
   const [event, setEvent] = useState("idle");
+  // One-shot animations (e.g. Excited) replay after a pause; the chosen chip stays selected.
+  const [replay, setReplay] = useState(0);
+  const replayTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(replayTimer.current), []);
+  const choose = (key: string) => {
+    window.clearTimeout(replayTimer.current);
+    setEvent(key);
+    setReplay((n) => n + 1);
+  };
 
   const all = metas ?? [];
   const activeId = settings?.mascot.activeMascotId && all.some((m) => m.id === settings.mascot.activeMascotId) ? settings.mascot.activeMascotId : all[0]?.id;
@@ -72,7 +81,7 @@ export default function MascotsPage() {
           {focus && (
             <div className="overflow-hidden rounded-2xl border border-line bg-surface">
               <div className="checker relative flex h-[170px] items-center justify-center">
-                {mascot && <SpriteCanvas mascot={mascot} animationId={animId} scale={heroScale} restartKey={event} onEnd={() => setEvent("idle")} />}
+                {mascot && <SpriteCanvas mascot={mascot} animationId={animId} scale={heroScale} restartKey={`${event}-${replay}`} onEnd={() => { replayTimer.current = window.setTimeout(() => setReplay((n) => n + 1), 900); }} />}
                 {isActive && (
                   <span className="absolute left-2.5 top-2.5 rounded-md bg-accent px-1.5 py-0.5 font-pixel text-[11px] text-accent-fg">ACTIVE</span>
                 )}
@@ -101,7 +110,7 @@ export default function MascotsPage() {
                     <button
                       key={e.key}
                       title={e.description}
-                      onClick={() => setEvent(e.key)}
+                      onClick={() => choose(e.key)}
                       className={cn(
                         "h-6 rounded-md px-2 text-[11.5px] font-medium transition-colors",
                         event === e.key ? "bg-surface-3 text-fg" : "text-muted hover:bg-surface-2",
@@ -111,10 +120,17 @@ export default function MascotsPage() {
                     </button>
                   ))}
                 </div>
+                <button
+                  onClick={() => run(mascotsApi.preview(event, `Hi! This is my ${MASCOT_EVENTS.find((e) => e.key === event)?.label.toLowerCase() ?? "idle"} look.`, focus.id))}
+                  className="mt-1 flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 font-pixel text-[15px] text-accent-fg transition-[transform,box-shadow,filter] duration-100 hover:brightness-105 active:translate-y-[2px]"
+                  style={{ boxShadow: "0 3px 0 color-mix(in srgb, var(--accent) 50%, #000)" }}
+                >
+                  <MonitorUp size={16} />
+                  Preview on desktop
+                  <span className="font-sans text-[11.5px] font-medium opacity-70">· {MASCOT_EVENTS.find((e) => e.key === event)?.label}</span>
+                </button>
                 <div className="flex items-center gap-1 border-t border-line pt-2">
-                  <Button size="sm" variant="ghost" icon={<MonitorUp size={13} />} onClick={() => run(mascotsApi.preview(event, undefined, focus.id))}>
-                    Preview on desktop
-                  </Button>
+                  <span className="text-[11.5px] text-faint">Pick an animation above, then preview it on your screen.</span>
                   <div className="ml-auto flex gap-0.5">
                     <IconButton label="Duplicate" size="sm" onClick={() => run(mascotsApi.duplicate(focus.id), "Duplicated")}>
                       <Copy size={13} />
@@ -151,7 +167,7 @@ export default function MascotsPage() {
           </SectionLabel>
           <div className="grid grid-cols-3 gap-2">
             {all.map((m) => (
-              <MascotThumb key={m.id} meta={m} active={m.id === focusId} onSelect={() => { setSelected(m.id); setEvent("idle"); }} />
+              <MascotThumb key={m.id} meta={m} active={m.id === focusId} onSelect={() => { setSelected(m.id); choose("idle"); }} />
             ))}
             <button
               onClick={() => run(mascotsApi.openStudio())}

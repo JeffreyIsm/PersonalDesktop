@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { currentAnim, useEditor, withCel } from "../editorStore";
 import { floodFill, linePoints, paint, pickIndex } from "../tools";
 import { composeFrame } from "@/features/mascots/engine/render";
+import { crispScale, useDevicePixelRatio } from "@/shared/hooks/useDevicePixelRatio";
 
 /** The pixel canvas: composite view, onion skin, grid, and tool input. */
 export function EditorCanvas() {
@@ -21,6 +22,9 @@ export function EditorCanvas() {
   const composite = useMemo(() => (mascot && frame ? composeFrame(mascot, mascot.layers, frame) : null), [mascot, frame]);
   const onionData = useMemo(() => (mascot && prev && onion ? composeFrame(mascot, mascot.layers, prev) : null), [mascot, prev, onion]);
 
+  const dpr = useDevicePixelRatio();
+  const { device: dz, css: cz } = crispScale(zoom, dpr);
+
   // Main pixels.
   useEffect(() => {
     const c = canvas.current;
@@ -33,13 +37,13 @@ export function EditorCanvas() {
     if (onionData) {
       tctx.putImageData(new ImageData(onionData as Uint8ClampedArray<ArrayBuffer>, w, h), 0, 0);
       ctx.globalAlpha = 0.25;
-      ctx.drawImage(tmp, 0, 0, w * zoom, h * zoom);
+      ctx.drawImage(tmp, 0, 0, w * dz, h * dz);
       ctx.globalAlpha = 1;
     }
     tctx.clearRect(0, 0, w, h);
     tctx.putImageData(new ImageData(composite as Uint8ClampedArray<ArrayBuffer>, w, h), 0, 0);
-    ctx.drawImage(tmp, 0, 0, w * zoom, h * zoom);
-  }, [composite, onionData, w, h, zoom]);
+    ctx.drawImage(tmp, 0, 0, w * dz, h * dz);
+  }, [composite, onionData, w, h, dz]);
 
   // Grid + hover cursor.
   useEffect(() => {
@@ -52,19 +56,19 @@ export function EditorCanvas() {
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let x = 1; x < w; x++) {
-        ctx.moveTo(x * zoom + 0.5, 0);
-        ctx.lineTo(x * zoom + 0.5, h * zoom);
+        ctx.moveTo(x * dz + 0.5, 0);
+        ctx.lineTo(x * dz + 0.5, h * dz);
       }
       for (let y = 1; y < h; y++) {
-        ctx.moveTo(0, y * zoom + 0.5);
-        ctx.lineTo(w * zoom, y * zoom + 0.5);
+        ctx.moveTo(0, y * dz + 0.5);
+        ctx.lineTo(w * dz, y * dz + 0.5);
       }
       ctx.stroke();
       if (mirror) {
         ctx.strokeStyle = "rgba(242,166,90,0.55)";
         ctx.beginPath();
-        ctx.moveTo((w / 2) * zoom + 0.5, 0);
-        ctx.lineTo((w / 2) * zoom + 0.5, h * zoom);
+        ctx.moveTo((w / 2) * dz + 0.5, 0);
+        ctx.lineTo((w / 2) * dz + 0.5, h * dz);
         ctx.stroke();
       }
     }
@@ -72,17 +76,17 @@ export function EditorCanvas() {
       const [x, y] = hover;
       ctx.strokeStyle = "rgba(255,255,255,0.9)";
       ctx.lineWidth = 1;
-      ctx.strokeRect(x * zoom + 0.5, y * zoom + 0.5, zoom - 1, zoom - 1);
+      ctx.strokeRect(x * dz + 0.5, y * dz + 0.5, dz - 1, dz - 1);
       ctx.strokeStyle = "rgba(0,0,0,0.6)";
-      ctx.strokeRect(x * zoom - 0.5, y * zoom - 0.5, zoom + 1, zoom + 1);
-      if (mirror) ctx.strokeRect((w - 1 - x) * zoom + 0.5, y * zoom + 0.5, zoom - 1, zoom - 1);
+      ctx.strokeRect(x * dz - 0.5, y * dz - 0.5, dz + 1, dz + 1);
+      if (mirror) ctx.strokeRect((w - 1 - x) * dz + 0.5, y * dz + 0.5, dz - 1, dz - 1);
     }
-  }, [grid, zoom, w, h, hover, mirror, mascot]);
+  }, [grid, zoom, dz, w, h, hover, mirror, mascot]);
 
   const toPixel = (e: React.PointerEvent): [number, number] | null => {
     const r = overlay.current!.getBoundingClientRect();
-    const x = Math.floor((e.clientX - r.left) / zoom);
-    const y = Math.floor((e.clientY - r.top) / zoom);
+    const x = Math.floor((e.clientX - r.left) / cz);
+    const y = Math.floor((e.clientY - r.top) / cz);
     return x >= 0 && y >= 0 && x < w && y < h ? [x, y] : null;
   };
 
@@ -140,14 +144,14 @@ export function EditorCanvas() {
   const cursor = !layerVisible ? "not-allowed" : tool === "picker" ? "copy" : "crosshair";
 
   return (
-    <div className="relative shadow-[0_0_0_1px_var(--border-strong),0_20px_50px_-20px_rgba(0,0,0,0.5)]" style={{ width: w * zoom, height: h * zoom }}>
-      <div className="checker absolute inset-0" style={{ backgroundSize: `${zoom * 2}px ${zoom * 2}px`, backgroundPosition: `0 0, 0 ${zoom}px, ${zoom}px -${zoom}px, -${zoom}px 0` }} />
-      <canvas ref={canvas} width={w * zoom} height={h * zoom} className="pixelated absolute inset-0" />
+    <div className="relative shadow-[0_0_0_1px_var(--border-strong),0_20px_50px_-20px_rgba(0,0,0,0.5)]" style={{ width: w * cz, height: h * cz }}>
+      <div className="checker absolute inset-0" style={{ backgroundSize: `${cz * 2}px ${cz * 2}px`, backgroundPosition: `0 0, 0 ${cz}px, ${cz}px -${cz}px, -${cz}px 0` }} />
+      <canvas ref={canvas} width={w * dz} height={h * dz} className="pixelated absolute inset-0 size-full" />
       <canvas
         ref={overlay}
-        width={w * zoom}
-        height={h * zoom}
-        className="absolute inset-0 touch-none"
+        width={w * dz}
+        height={h * dz}
+        className="absolute inset-0 size-full touch-none"
         style={{ cursor }}
         onPointerDown={onDown}
         onPointerMove={onMove}

@@ -39,9 +39,9 @@ pub fn apply_side_effects(app: &AppHandle, previous: &AppSettings, next: &AppSet
     if !next.mascot.enabled && previous.mascot.enabled {
         platform::overlay::hide(app);
     }
-    if previous.mascot.scale != next.mascot.scale
-        || previous.mascot.position != next.mascot.position
-        || previous.mascot.monitor != next.mascot.monitor
+    if previous.mascot.position != next.mascot.position || previous.mascot.monitor != next.mascot.monitor {
+        platform::overlay::relayout(app);
+    } else if previous.mascot.scale != next.mascot.scale
         || previous.mascot.offset_x != next.mascot.offset_x
         || previous.mascot.offset_y != next.mascot.offset_y
     {

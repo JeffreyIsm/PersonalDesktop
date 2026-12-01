@@ -44,11 +44,13 @@ const COMMANDS: &[&str] = &[
     "mascot_overlay_hit_regions",
     "mascot_overlay_dismissed",
     "mascot_pause",
+    "mascot_hide",
     "mascot_overlay_action",
     "settings_get",
     "settings_update",
     "app_info",
     "main_close",
+    "main_hide",
     "app_quit",
     "open_studio",
 ];

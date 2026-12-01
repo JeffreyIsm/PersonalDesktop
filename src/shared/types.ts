@@ -142,7 +142,7 @@ export interface MascotSettings {
   enabled: boolean;
   activeMascotId: string | null;
   scale: number;
-  position: "bottom-right" | "bottom-left" | "top-right" | "top-left";
+  position: "bottom-right" | "bottom-left" | "top-right" | "top-left" | "random";
   monitor: string;
   offsetX: number;
   offsetY: number;
@@ -167,6 +167,12 @@ export interface MascotSettings {
     cooldownAfterDismissMinutes: number;
     mentionUnfinished: boolean;
     messages: string[];
+  };
+  sound: {
+    enabled: boolean;
+    volume: number;
+    randomVisits: boolean;
+    clicks: boolean;
   };
 }
 
@@ -202,4 +208,6 @@ export interface Appearance {
   message: string;
   alert: Alert | null;
   durationMs: number;
+  /** Corner the overlay is anchored to for this visit. */
+  corner: string;
 }

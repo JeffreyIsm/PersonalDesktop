@@ -1,4 +1,4 @@
-//! Daybit backend. Layout:
+//! TickBit backend. Layout:
 //! - `core`      cross-cutting helpers (events, time, validation)
 //! - `db`        SQLite connection + versioned migrations
 //! - `features`  one module per domain (model → repo → commands)
@@ -27,6 +27,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
+                .level_for("tickbit_lib", log::LevelFilter::Debug)
                 .max_file_size(2_000_000)
                 .build(),
         )
@@ -43,6 +44,8 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            // Before any webview starts, so its helper processes inherit low priority.
+            platform::efficiency::init();
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             let mascots_dir = data_dir.join("mascots");
@@ -61,27 +64,32 @@ pub fn run() {
 
             tray::create(&handle)?;
             shortcuts::register(&handle, "", &prefs.global_shortcut);
-            overlay::create_window(&handle)?;
 
-            if let Some(main) = app.get_webview_window(shell::MAIN) {
-                let _ = main.set_always_on_top(prefs.always_on_top);
-                let minimized = std::env::args().any(|a| a == autostart::MINIMIZED_FLAG);
-                if !(minimized || prefs.start_minimized) {
-                    let _ = main.show();
-                    let _ = main.set_focus();
-                }
+            // Windows are created only when needed (the mascot overlay on its first
+            // appearance), so a tray-only TickBit runs no browser processes at all.
+            let minimized = std::env::args().any(|a| a == autostart::MINIMIZED_FLAG);
+            if !(minimized || prefs.start_minimized) {
+                shell::show_main(&handle);
             }
             scheduler::start(handle);
             Ok(())
         })
-        .on_window_event(|window, event| {
-            // The main window hides to the tray instead of closing.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == shell::MAIN {
-                    api.prevent_close();
-                    let _ = window.hide();
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { .. } if window.label() == shell::MAIN => {
+                shell::on_main_close_requested(window.app_handle());
+            }
+            WindowEvent::Destroyed => {
+                // Back to efficiency mode once no user-facing window is left.
+                let app = window.app_handle();
+                let label = window.label();
+                let other_open = [shell::MAIN, shell::STUDIO]
+                    .iter()
+                    .any(|l| *l != label && app.get_webview_window(l).is_some());
+                if (label == shell::MAIN || label == shell::STUDIO) && !other_open {
+                    shell::on_main_destroyed();
                 }
             }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             // tasks
@@ -133,17 +141,19 @@ pub fn run() {
             overlay::mascot_overlay_hit_regions,
             overlay::mascot_overlay_dismissed,
             overlay::mascot_pause,
+            overlay::mascot_hide,
             shell::mascot_overlay_action,
             // settings & shell
             settings::commands::settings_get,
             settings::commands::settings_update,
             settings::commands::app_info,
             shell::main_close,
+            shell::main_hide,
             shell::app_quit,
             shell::open_studio,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Daybit");
+        .expect("error while building TickBit");
 
     app.run(|_app, event| {
         if let RunEvent::ExitRequested { api, code, .. } = event {
