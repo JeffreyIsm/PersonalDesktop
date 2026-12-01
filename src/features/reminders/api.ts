@@ -1,5 +1,5 @@
 import { call } from "@/shared/api/ipc";
-import type { Alert, Reminder, ReminderInput } from "@/shared/types";
+import type { Alert, MissedAlert, Reminder, ReminderInput } from "@/shared/types";
 
 export const remindersApi = {
   all: () => call<Reminder[]>("reminders_list"),
@@ -9,4 +9,6 @@ export const remindersApi = {
   setDismissed: (id: string, dismissed: boolean) => call<void>("reminder_set_dismissed", { id, dismissed }),
   snooze: (alert: Alert, minutes: number) => call<void>("alert_snooze", { alert, minutes }),
   dismissAlert: (alert: Alert) => call<void>("alert_dismiss", { alert }),
+  missed: () => call<MissedAlert[]>("missed_list"),
+  dismissMissed: (key: string) => call<void>("missed_dismiss", { key }),
 };

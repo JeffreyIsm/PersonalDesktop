@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { remindersApi } from "./api";
 import { errorMessage } from "@/shared/api/ipc";
-import { Button, Field, Input, Segmented, Textarea } from "@/shared/ui/primitives";
+import { Button, Field, Input, Textarea } from "@/shared/ui/primitives";
 import { Sheet } from "@/shared/ui/Sheet";
 import { toast } from "@/shared/ui/toast";
 import { useSettingsStore } from "@/features/settings/store";
 import { cn } from "@/shared/lib/cn";
 import { fromLocalInput, offsetLabel, toLocalInput } from "@/shared/lib/dates";
-import type { Reminder, ReminderInput, ReminderKind } from "@/shared/types";
+import type { Reminder, ReminderInput } from "@/shared/types";
 
 const OFFSET_CHOICES = [0, 5, 10, 15, 30, 60, 1440];
 
@@ -18,7 +18,7 @@ function defaultStart(): string {
   return d.toISOString();
 }
 
-export function ReminderEditor({ open, onClose, reminder }: { open: boolean; onClose: () => void; reminder: Reminder | null }) {
+export function EventEditor({ open, onClose, reminder }: { open: boolean; onClose: () => void; reminder: Reminder | null }) {
   const defaultOffsets = useSettingsStore((s) => s.settings?.defaultEventOffsets ?? [5]);
   const updateSettings = useSettingsStore((s) => s.update);
   const [form, setForm] = useState<ReminderInput>({ title: "", notes: "", kind: "event", startsAt: defaultStart(), offsets: [5] });
@@ -27,7 +27,7 @@ export function ReminderEditor({ open, onClose, reminder }: { open: boolean; onC
     if (!open) return;
     setForm(
       reminder
-        ? { title: reminder.title, notes: reminder.notes, kind: reminder.kind, startsAt: reminder.startsAt, offsets: reminder.offsets }
+        ? { title: reminder.title, notes: reminder.notes, kind: "event", startsAt: reminder.startsAt, offsets: reminder.offsets }
         : { title: "", notes: "", kind: "event", startsAt: defaultStart(), offsets: defaultOffsets.length ? defaultOffsets : [0] },
     );
 
@@ -61,7 +61,7 @@ export function ReminderEditor({ open, onClose, reminder }: { open: boolean; onC
     <Sheet
       open={open}
       onClose={onClose}
-      title={reminder ? "Edit reminder" : "New reminder or event"}
+      title={reminder ? "Edit event" : "New event"}
       footer={
         <>
           {reminder && (
@@ -79,17 +79,8 @@ export function ReminderEditor({ open, onClose, reminder }: { open: boolean; onC
       }
     >
       <div className="flex flex-col gap-3.5">
-        <Segmented<ReminderKind>
-          value={form.kind}
-          onChange={(kind) => setForm({ ...form, kind })}
-          options={[
-            { value: "event", label: "Event" },
-            { value: "reminder", label: "Reminder" },
-          ]}
-          className="self-start"
-        />
-        <Input autoFocus placeholder={form.kind === "event" ? "e.g. Team meeting" : "e.g. Call mom"} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="h-10 text-[15px]" />
-        <Field label={form.kind === "event" ? "Starts" : "When"}>
+        <Input autoFocus placeholder="e.g. Team meeting, Math class, Dentist" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="h-10 text-[15px]" />
+        <Field label="Starts">
           <Input
             type="datetime-local"
             value={toLocalInput(form.startsAt)}

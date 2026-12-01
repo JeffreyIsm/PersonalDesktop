@@ -13,7 +13,7 @@ use tauri::{
 
 use crate::core::events::{MASCOT_APPEAR, MASCOT_HIDE, MASCOT_LAYOUT};
 use crate::core::time::{in_time_range, parse_time};
-use crate::features::reminders::model::{Alert, AlertSource};
+use crate::features::reminders::model::Alert;
 use crate::features::settings::model::MascotSettings;
 use crate::features::settings::repo as settings_repo;
 use crate::platform::fullscreen;
@@ -107,7 +107,6 @@ pub struct OverlayState {
     poller_running: AtomicBool,
     pending: Mutex<Vec<Appearance>>,
     last_shown: Mutex<Option<Instant>>,
-    paused_until: Mutex<Option<Instant>>,
     random: Mutex<RandomBook>,
     /// Interactive regions in *physical* pixels relative to the window's top-left.
     hit_regions: Mutex<Vec<HitRect>>,
@@ -127,7 +126,6 @@ impl Default for OverlayState {
             poller_running: AtomicBool::new(false),
             pending: Mutex::new(Vec::new()),
             last_shown: Mutex::new(None),
-            paused_until: Mutex::new(None),
             random: Mutex::new(RandomBook::default()),
             hit_regions: Mutex::new(Vec::new()),
             size: Mutex::new((300.0, 320.0)),
@@ -139,14 +137,6 @@ impl Default for OverlayState {
 impl OverlayState {
     pub fn minutes_since_last(&self) -> Option<u64> {
         self.last_shown.lock().ok()?.map(|t| t.elapsed().as_secs() / 60)
-    }
-    pub fn is_paused(&self) -> bool {
-        self.paused_until.lock().ok().and_then(|p| *p).is_some_and(|t| Instant::now() < t)
-    }
-    pub fn pause_for(&self, minutes: u64) {
-        if let Ok(mut p) = self.paused_until.lock() {
-            *p = (minutes > 0).then(|| Instant::now() + Duration::from_secs(minutes * 60));
-        }
     }
     pub fn is_visible(&self) -> bool {
         self.visible.load(Ordering::SeqCst)
@@ -212,43 +202,27 @@ pub fn in_quiet_hours(m: &MascotSettings) -> bool {
 }
 
 /// Central policy: returns why an appearance must not be shown right now, if anything.
-pub fn blocked_reason(app: &AppHandle, kind: AppearanceKind, source: Option<AlertSource>) -> Option<&'static str> {
+pub fn blocked_reason(app: &AppHandle, kind: AppearanceKind) -> Option<&'static str> {
     if kind == AppearanceKind::Preview {
         return None;
     }
     let m = settings(app);
-    let state = app.state::<AppState>();
     if !m.enabled {
-        return Some("mascot disabled");
-    }
-    if state.overlay.is_paused() {
-        return Some("paused");
+        return Some("Mascot was off");
     }
     if in_quiet_hours(&m) {
-        return Some("quiet hours");
+        return Some("Quiet hours");
     }
     if m.avoid_fullscreen && fullscreen::foreground_is_fullscreen() {
-        return Some("fullscreen app in front");
+        return Some("A fullscreen app was open");
     }
     let enabled = match kind {
-        AppearanceKind::Scheduled => {
-            m.scheduled.enabled
-                && match source {
-                    Some(AlertSource::Routine) => m.scheduled.routines,
-                    Some(AlertSource::Task) => m.scheduled.tasks,
-                    Some(AlertSource::Reminder) => m.scheduled.events,
-                    None => true,
-                }
-        }
+        AppearanceKind::Scheduled => m.scheduled.enabled,
         AppearanceKind::Celebration => m.scheduled.celebrate_completions,
         AppearanceKind::Random => m.random.enabled,
         AppearanceKind::Preview => true,
     };
-    (!enabled).then_some("turned off in settings")
-}
-
-pub fn allowed(app: &AppHandle, kind: AppearanceKind, source: Option<AlertSource>) -> bool {
-    blocked_reason(app, kind, source).is_none()
+    (!enabled).then_some("Mascot reminders are off")
 }
 
 pub fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
@@ -272,17 +246,17 @@ pub fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     builder.build()
 }
 
-/// Queues/sends an appearance after checking the policy.
-pub fn request(app: &AppHandle, appearance: Appearance, source: Option<AlertSource>) -> bool {
-    if let Some(reason) = blocked_reason(app, appearance.kind, source) {
+/// Shows an appearance if the policy allows it. Returns why it was blocked, if it was.
+pub fn request(app: &AppHandle, appearance: Appearance) -> Option<&'static str> {
+    if let Some(reason) = blocked_reason(app, appearance.kind) {
         log::info!("mascot {:?} appearance skipped: {reason}", appearance.kind);
-        return false;
+        return Some(reason);
     }
     if appearance.kind == AppearanceKind::Random {
         app.state::<AppState>().overlay.record_random();
     }
     show_now(app, appearance);
-    true
+    None
 }
 
 /// Celebrates a completion if the user has celebrations enabled.
@@ -295,7 +269,7 @@ pub fn celebrate(app: &AppHandle, event: &str, title: &str) {
     let line = lines[fastrand::usize(..lines.len())].replace("{t}", title);
     let mut a = Appearance::new(event, line, None).kind(AppearanceKind::Celebration);
     a.duration_ms = 5_000;
-    request(app, a, None);
+    let _ = request(app, a);
 }
 
 pub fn show_now(app: &AppHandle, mut appearance: Appearance) {
@@ -528,19 +502,19 @@ pub fn mascot_overlay_hit_regions(app: AppHandle, rects: Vec<HitRect>) {
     };
 }
 
+/// A reminder visit ended on its own with no response from the user.
+#[tauri::command]
+pub fn mascot_overlay_missed(app: AppHandle, alert: Alert) -> crate::error::AppResult<()> {
+    crate::features::reminders::commands::check_alert(&alert)?;
+    crate::features::reminders::commands::record_missed(&app, &alert, crate::features::reminders::missed::REASON_NO_RESPONSE);
+    Ok(())
+}
+
 /// User dismissed a random visit: back off for the configured cooldown.
 #[tauri::command]
 pub fn mascot_overlay_dismissed(app: AppHandle, kind: AppearanceKind) {
     if kind == AppearanceKind::Random {
         let minutes = settings(&app).random.cooldown_after_dismiss_minutes;
         app.state::<AppState>().overlay.start_random_cooldown(minutes);
-    }
-}
-
-#[tauri::command]
-pub fn mascot_pause(app: AppHandle, minutes: u64) {
-    app.state::<AppState>().overlay.pause_for(minutes.min(24 * 60));
-    if minutes > 0 {
-        hide(&app);
     }
 }

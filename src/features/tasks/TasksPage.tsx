@@ -23,7 +23,6 @@ export default function TasksPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [listEditor, setListEditor] = useState<{ open: boolean; list: TaskList | null }>({ open: false, list: null });
   const [showDone, setShowDone] = useState(false);
-  const [quick, setQuick] = useState("");
 
   const allLists = lists.data ?? [];
   const current = allLists.find((l) => l.id === listId) ?? allLists[0];
@@ -51,15 +50,6 @@ export default function TasksPage() {
   const toggle = async (t: Task, value: boolean) => {
     tasks.setData((all) => all?.map((x) => (x.id === t.id ? { ...x, completedAt: value ? new Date().toISOString() : null } : x)) ?? null);
     await tasksApi.setCompleted(t.id, value).catch((e) => toast.error(errorMessage(e)));
-  };
-
-  const addQuick = async () => {
-    const title = quick.trim();
-    if (!title || !current) return;
-    setQuick("");
-    await tasksApi
-      .create({ listId: current.id, title, notes: "", priority: 0, dueDate: null, dueTime: null, remindOffsetMinutes: null, checklist: [] })
-      .catch((e) => toast.error(errorMessage(e)));
   };
 
   const reorder = async (ids: string[]) => {
@@ -120,19 +110,8 @@ export default function TasksPage() {
         </div>
       )}
 
-      <div className="flex items-center gap-2 rounded-xl border border-dashed border-line px-3 transition-colors focus-within:border-accent/50 focus-within:bg-surface">
-        <Plus size={14} className="text-faint" />
-        <input
-          value={quick}
-          onChange={(e) => setQuick(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void addQuick()}
-          placeholder={current ? `Add to ${current.name}…` : "Add a task…"}
-          className="h-9 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint"
-        />
-      </div>
-
       {open.length === 0 && done.length === 0 && tasks.data && (
-        <EmptyState title="Nothing here yet" hint="Type above and press Enter, or press Ctrl+N for the full editor." />
+        <EmptyState title="Nothing here yet" hint="Click + above (or press Ctrl+N) to add your first task." />
       )}
 
       <SortableList

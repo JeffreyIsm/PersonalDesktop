@@ -5,6 +5,7 @@ use super::model::{ListInput, Task, TaskInput, TaskList};
 use super::repo;
 use crate::core::events::{data_changed, Domain};
 use crate::core::validate;
+use crate::features::reminders::{missed, model::AlertSource};
 use crate::error::AppResult;
 use crate::platform::overlay;
 use crate::state::AppState;
@@ -72,7 +73,13 @@ pub fn task_update(app: AppHandle, state: State<AppState>, id: String, input: Ta
 #[tauri::command]
 pub fn task_set_completed(app: AppHandle, state: State<AppState>, id: String, completed: bool) -> AppResult<Task> {
     validate::id(&id)?;
-    let task = state.db.with(|c| repo::set_completed(c, &id, completed))?;
+    let task = state.db.with(|c| {
+        let task = repo::set_completed(c, &id, completed)?;
+        if completed {
+            missed::clear_source(c, AlertSource::Task, &id)?;
+        }
+        Ok(task)
+    })?;
     data_changed(&app, Domain::Tasks);
     if completed {
         overlay::celebrate(&app, "taskCompleted", &task.title);
@@ -83,7 +90,10 @@ pub fn task_set_completed(app: AppHandle, state: State<AppState>, id: String, co
 #[tauri::command]
 pub fn task_delete(app: AppHandle, state: State<AppState>, id: String) -> AppResult<()> {
     validate::id(&id)?;
-    state.db.with(|c| repo::delete_task(c, &id))?;
+    state.db.with(|c| {
+        repo::delete_task(c, &id)?;
+        missed::clear_source(c, AlertSource::Task, &id)
+    })?;
     data_changed(&app, Domain::Tasks);
     Ok(())
 }

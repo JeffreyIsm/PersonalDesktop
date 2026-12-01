@@ -9,14 +9,16 @@ Built with **Tauri 2 · React 19 · TypeScript (strict) · Vite · Tailwind CSS 
 - **Daily view** combining today's routines, due/overdue tasks, upcoming events, and a 7-day progress strip.
 - **Tasks**: multiple lists (Personal, Work, University by default), priorities, due date/time with reminders, checklists with progress, drag-to-reorder, collapsible completed section.
 - **Routines**: daily, weekly, selected weekdays, every-N-days, monthly schedules; reminder times; enable/disable; per-day completion history, streaks, 30-day completion rate; automatically "reset" each scheduled day.
-- **Reminders & events** with multiple alert offsets ("Meeting in 5 minutes"), snooze, dismiss.
+- **Events** tab for meetings, classes and appointments, each with one or more alerts ("Meeting in 5 minutes"), snooze, dismiss. (One-off to-dos are tasks with a due time.)
+- **Missed reminders**: if the mascot leaves without a response, couldn't appear (off, quiet hours, fullscreen app), or TickBit wasn't running, the reminder shows in red on Daily (with a badge) until you complete or clear it.
 - **Desktop mascot**: a transparent, frameless, always-on-top, non-focus-stealing window that appears for due routines/tasks/events, celebrates completions, and occasionally drops by with encouragement. Click it, double-click to open TickBit, right-click to dismiss. Speech-bubble buttons: Done / Snooze / Open. Transparent areas are click-through.
 - **Separate settings** for scheduled vs. random appearances: frequency, max per day, active hours, quiet hours, cooldown after closing a visit early, corner (or a random corner each visit), monitor, size, display time, fullscreen avoidance, plus a live placement preview.
 - **Random lines**: your own list of things the mascot says on random visits (reminders, jokes, facts, quotes).
 - **Sound effects**: synthesized 8-bit jingles for visits, reminders, celebrations and clicks, with volume control (silent on random visits by default).
 - **Mascot Studio** (its own window): pixel canvas (16–64 px), pencil/eraser/fill/eyedropper, mirror drawing, palette editing, layers (visibility, opacity, reorder), frames (add/duplicate/delete/drag-reorder, per-frame duration), onion skin, animation speed/loop, live preview, undo/redo, event→animation mapping, per-mascot voice lines, canvas resize, import/export.
+- **Create with AI**: describe a character, copy a ready-made prompt into Claude/ChatGPT, then drop the returned zip of PNG frames into TickBit; it becomes a normal, editable mascot (crisp scaling, palette, animations, voice lines).
 - **Three original sample mascots** (Mochi, Bolt, Sprout), each with 10 animations: Idle, Happy, Excited, Thinking, Confused, Sleepy, Sad, Encouraging, Celebrating, Reminding.
-- **Desktop integration**: frameless resizable floating window with adjustable opacity, dark/light/auto themes, accent colors, always-on-top toggle, remembered size/position (multi-monitor aware), system tray (show/hide, add task, mascot actions, quit), close-to-tray, launch at login, global shortcut (default `Ctrl/Cmd+Alt+Space`), native notifications, single-instance.
+- **Desktop integration**: frameless resizable floating window with adjustable opacity, dark/light/auto themes, accent colors, always-on-top toggle, remembered size/position (multi-monitor aware), system tray (show/hide, add task, mascot actions, quit), close-to-tray, launch at login, global shortcut (default `Ctrl/Cmd+Alt+Space`), single-instance.
 
 ## Run locally
 
@@ -84,7 +86,7 @@ Only copies that already include the updater (0.1.1+) update themselves; anyone 
 
 ## Reminders and quitting
 
-Reminders, notifications and mascot appearances run in the background **as long as TickBit is running**, including when the window is closed to the tray. If you choose **Quit**, nothing runs until you open TickBit again. Enable **Launch at login** (Settings) so reminders resume after a reboot. Alerts are delivered up to 15 minutes late (e.g. after sleep), then skipped rather than flooding you.
+Reminders (delivered by the mascot) and random visits run in the background **as long as TickBit is running**, including when the window is closed to the tray. If you choose **Quit**, nothing runs until you open TickBit again. Enable **Launch at login** (Settings) so reminders resume after a reboot. Alerts are delivered up to 15 minutes late (e.g. after sleep), then skipped rather than flooding you.
 
 ## Architecture
 

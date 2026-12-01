@@ -1,20 +1,21 @@
-//! Computes which alerts are due at a given instant. Pure with respect to time
-//! (`now` is injected) so it can be unit-tested; the scheduler calls it on a timer.
-use chrono::{DateTime, Duration, Local, Utc};
+//! Computes which alerts fire in a time window. Pure with respect to time
+//! (the window is passed in) so it is unit-testable; the scheduler uses it both
+//! for "due right now" and for finding alerts missed while TickBit wasn't running.
+use chrono::{DateTime, Duration, Local, NaiveDate, SecondsFormat, Utc};
 use rusqlite::Connection;
 
-use super::model::{Alert, AlertSource, ReminderKind};
+use super::model::{Alert, AlertSource};
 use super::repo as reminders;
 use crate::core::time::{fmt_date, local_at, parse_date, parse_time, parse_utc};
 use crate::error::AppResult;
 use crate::features::{routines, tasks};
 
-/// Alerts are only delivered within this window after their fire time, so a
-/// machine that was asleep for hours doesn't unleash a backlog.
+/// Alerts are delivered up to this long after their fire time (e.g. right after
+/// waking from sleep). Anything older is recorded as missed instead.
 pub const GRACE_MINUTES: i64 = 15;
 
-fn within_grace(now: DateTime<Utc>, fire_at: DateTime<Utc>) -> bool {
-    now >= fire_at && now < fire_at + Duration::minutes(GRACE_MINUTES)
+fn rfc3339(t: DateTime<Utc>) -> String {
+    t.to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 
 pub fn describe_offset(minutes: i64) -> String {
@@ -33,64 +34,74 @@ pub fn describe_offset(minutes: i64) -> String {
     }
 }
 
-/// Every alert whose fire time is within the grace window at `now`.
-/// Does not de-duplicate; callers use `repo::mark_fired`.
+/// Alerts whose fire time is within the grace window ending at `now`.
 pub fn due_alerts(conn: &Connection, now: DateTime<Utc>) -> AppResult<Vec<Alert>> {
-    let mut out = Vec::new();
-    let local_now = now.with_timezone(&Local);
-    let today = local_now.date_naive();
+    alerts_between(conn, now - Duration::minutes(GRACE_MINUTES), now)
+}
 
-    // Standalone reminders and events.
-    let window_start = (now - Duration::days(1)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-    for r in reminders::starting_after(conn, &window_start)? {
+/// Every alert whose fire time falls in `(from, to]`. Does not de-duplicate;
+/// callers use `repo::mark_fired`.
+pub fn alerts_between(conn: &Connection, from: DateTime<Utc>, to: DateTime<Utc>) -> AppResult<Vec<Alert>> {
+    let mut out = Vec::new();
+    if to <= from {
+        return Ok(out);
+    }
+    let in_window = |t: DateTime<Utc>| t > from && t <= to;
+
+    // Events: one alert per configured offset before the start.
+    for r in reminders::starting_after(conn, &rfc3339(from))? {
         if r.dismissed {
             continue;
         }
         let Some(start) = parse_utc(&r.starts_at) else { continue };
         for &off in &r.offsets {
-            let fire_at = start - Duration::minutes(off);
-            if within_grace(now, fire_at) {
-                let body = match r.kind {
-                    ReminderKind::Event if off == 0 => format!("{} is starting now", r.title),
-                    ReminderKind::Event => format!("{} {}", r.title, describe_offset(off)),
-                    ReminderKind::Reminder if off == 0 => r.title.clone(),
-                    ReminderKind::Reminder => format!("{} {}", r.title, describe_offset(off)),
-                };
+            if in_window(start - Duration::minutes(off)) {
                 out.push(Alert {
                     key: format!("rem:{}:{}:{}", r.id, r.starts_at, off),
                     source: AlertSource::Reminder,
                     source_id: r.id.clone(),
-                    title: if r.kind == ReminderKind::Event { "Upcoming event".into() } else { "Reminder".into() },
-                    body,
-                    mascot_event: if r.kind == ReminderKind::Event { "eventUpcoming".into() } else { "reminder".into() },
+                    title: "Upcoming event".into(),
+                    body: if off == 0 { format!("{} is starting now", r.title) } else { format!("{} {}", r.title, describe_offset(off)) },
+                    mascot_event: "eventUpcoming".into(),
+                    due_at: r.starts_at.clone(),
+                    subject: r.title.clone(),
                 });
             }
         }
     }
 
-    // Routines with a reminder time, scheduled today and not yet completed.
-    let views = routines::repo::views(conn, today)?;
-    for v in views {
-        let r = &v.routine;
-        if !r.enabled || !v.scheduled_today || v.completed_today {
-            continue;
-        }
-        let Some(t) = r.reminder_time.as_deref().and_then(parse_time) else { continue };
-        let Some(fire_at) = local_at(today, t) else { continue };
-        if within_grace(now, fire_at.with_timezone(&Utc)) {
-            out.push(Alert {
-                key: format!("rout:{}:{}", r.id, fmt_date(today)),
-                source: AlertSource::Routine,
-                source_id: r.id.clone(),
-                title: r.title.clone(),
-                body: r.mascot_message.clone().unwrap_or_else(|| format!("Time for {}!", r.title)),
-                mascot_event: "routineDue".into(),
-            });
+    // Routines: each scheduled, not-yet-completed day in the window.
+    let first_day = from.with_timezone(&Local).date_naive();
+    let last_day = to.with_timezone(&Local).date_naive();
+    let completions = routines::repo::completions_since(conn, first_day)?;
+    for r in routines::repo::all(conn)?.into_iter().filter(|r| r.enabled) {
+        let Some(time) = r.reminder_time.as_deref().and_then(parse_time) else { continue };
+        let created = parse_utc(&r.created_at).map(|d| d.with_timezone(&Local).date_naive()).unwrap_or(NaiveDate::MIN);
+        let mut day = first_day.max(created);
+        while day <= last_day {
+            let done = completions.get(&r.id).is_some_and(|s| s.contains(&day));
+            if r.schedule.occurs_on(day) && !done {
+                if let Some(fire_at) = local_at(day, time).map(|t| t.with_timezone(&Utc)) {
+                    if in_window(fire_at) {
+                        out.push(Alert {
+                            key: format!("rout:{}:{}", r.id, fmt_date(day)),
+                            source: AlertSource::Routine,
+                            source_id: r.id.clone(),
+                            title: r.title.clone(),
+                            body: r.mascot_message.clone().unwrap_or_else(|| format!("Time for {}!", r.title)),
+                            mascot_event: "routineDue".into(),
+                            due_at: rfc3339(fire_at),
+                            subject: r.title.clone(),
+                        });
+                    }
+                }
+            }
+            day += Duration::days(1);
         }
     }
 
-    // Open tasks with a due time and reminder offset.
-    let horizon = fmt_date(today + Duration::days(8));
+    // Open tasks with a due time and a reminder offset.
+    let horizon = fmt_date(last_day + Duration::days(8));
     for t in tasks::repo::tasks_due_by(conn, &horizon)? {
         if t.completed_at.is_some() {
             continue;
@@ -102,9 +113,8 @@ pub fn due_alerts(conn: &Connection, now: DateTime<Utc>) -> AppResult<Vec<Alert>
         ) else {
             continue;
         };
-        let Some(due) = local_at(date, time) else { continue };
-        let fire_at = due.with_timezone(&Utc) - Duration::minutes(off);
-        if within_grace(now, fire_at) {
+        let Some(due) = local_at(date, time).map(|d| d.with_timezone(&Utc)) else { continue };
+        if in_window(due - Duration::minutes(off)) {
             out.push(Alert {
                 key: format!("task:{}:{}T{}:{}", t.id, fmt_date(date), time.format("%H:%M"), off),
                 source: AlertSource::Task,
@@ -112,6 +122,8 @@ pub fn due_alerts(conn: &Connection, now: DateTime<Utc>) -> AppResult<Vec<Alert>
                 title: "Task due".into(),
                 body: if off == 0 { format!("{} is due now", t.title) } else { format!("{} is due {}", t.title, describe_offset(off)) },
                 mascot_event: "taskDue".into(),
+                due_at: rfc3339(due),
+                subject: t.title.clone(),
             });
         }
     }
@@ -123,10 +135,11 @@ pub fn due_alerts(conn: &Connection, now: DateTime<Utc>) -> AppResult<Vec<Alert>
 mod tests {
     use super::*;
     use crate::db::Db;
-    use crate::features::reminders::model::ReminderInput;
+    use crate::features::reminders::model::{ReminderInput, ReminderKind};
+    use crate::features::routines::{model::RoutineInput, schedule::Schedule};
 
     #[test]
-    fn reminder_fires_once_within_grace() {
+    fn event_fires_once_within_grace() {
         let db = Db::open_in_memory().unwrap();
         let now = Utc::now();
         let start = now + Duration::minutes(5);
@@ -137,7 +150,7 @@ mod tests {
                     title: "Meeting".into(),
                     notes: String::new(),
                     kind: ReminderKind::Event,
-                    starts_at: start.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                    starts_at: rfc3339(start),
                     offsets: vec![5, 0],
                 }
                 .validated()?,
@@ -147,8 +160,47 @@ mod tests {
             assert_eq!(due[0].body, "Meeting in 5 minutes");
             assert!(reminders::mark_fired(c, &due[0].key)?);
             assert!(!reminders::mark_fired(c, &due[0].key)?);
-            // Long after the grace window nothing fires.
             assert!(due_alerts(c, now + Duration::hours(2))?.is_empty());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn finds_routine_alerts_across_a_gap() {
+        let db = Db::open_in_memory().unwrap();
+        db.with(|c| {
+            routines::repo::insert(
+                c,
+                &RoutineInput {
+                    title: "Read".into(),
+                    description: String::new(),
+                    icon: "book-open".into(),
+                    color: "#9ece6a".into(),
+                    schedule: Schedule::Daily,
+                    reminder_time: Some("00:00".into()),
+                    enabled: true,
+                    mascot_message: None,
+                },
+            )?;
+            // A window covering ~3 local midnights finds an alert per scheduled day
+            // (only days on/after the routine was created count, so look forward).
+            let now = Utc::now();
+            let found = alerts_between(c, now, now + Duration::hours(72))?;
+            assert!(found.len() >= 2 && found.len() <= 3, "found {}", found.len());
+            assert!(found.iter().all(|a| a.source == AlertSource::Routine));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn empty_or_reversed_window_finds_nothing() {
+        let db = Db::open_in_memory().unwrap();
+        let now = Utc::now();
+        db.with(|c| {
+            assert!(alerts_between(c, now, now)?.is_empty());
+            assert!(alerts_between(c, now, now - Duration::hours(1))?.is_empty());
             Ok(())
         })
         .unwrap();

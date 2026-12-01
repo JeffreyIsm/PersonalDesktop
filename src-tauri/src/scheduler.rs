@@ -5,17 +5,19 @@ use std::time::Duration;
 
 use chrono::{Local, Utc};
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_notification::NotificationExt;
 
 use crate::core::events::{data_changed, Domain, ALERT_FIRED, DAY_CHANGED};
-use crate::core::time::{fmt_date, in_time_range, parse_time};
+use crate::core::time::{fmt_date, in_time_range, local_at, parse_time, parse_utc};
 use crate::error::AppResult;
-use crate::features::reminders::{alerts, model::Alert, repo as reminders_repo};
+use crate::features::reminders::{alerts, commands as reminders_commands, missed, model::Alert, repo as reminders_repo};
 use crate::features::{routines, settings, tasks};
 use crate::platform::overlay::{self, Appearance, AppearanceKind};
 use crate::state::AppState;
 
 const TICK: Duration = Duration::from_secs(20);
+const LAST_TICK_KEY: &str = "scheduler_last_tick";
+/// Don't report reminders missed more than this long ago.
+const MAX_CATCH_UP_HOURS: i64 = 24;
 
 pub fn start(app: AppHandle) {
     std::thread::Builder::new()
@@ -23,11 +25,13 @@ pub fn start(app: AppHandle) {
         .spawn(move || {
             std::thread::sleep(Duration::from_secs(4));
             let mut last_day = Local::now().date_naive();
+            clear_stale_missed(&app);
             let mut ticks: u64 = 0;
             loop {
                 let today = Local::now().date_naive();
                 if today != last_day {
                     last_day = today;
+                    clear_stale_missed(&app);
                     let _ = app.emit(DAY_CHANGED, fmt_date(today));
                     data_changed(&app, Domain::Routines);
                     data_changed(&app, Domain::Tasks);
@@ -52,7 +56,7 @@ fn tick(app: &AppHandle) -> AppResult<()> {
     let now = Utc::now();
     let now_s = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
 
-    let fired: Vec<Alert> = state.db.tx(|c| {
+    let (fired, missed_any) = state.db.tx(|c| {
         let mut out = Vec::new();
         for alert in alerts::due_alerts(c, now)? {
             if reminders_repo::mark_fired(c, &alert.key)? {
@@ -64,29 +68,55 @@ fn tick(app: &AppHandle) -> AppResult<()> {
                 out.push(alert);
             }
         }
-        Ok(out)
+        // Reminders whose time came while TickBit wasn't running (closed, or the
+        // PC was asleep): too late to show, so they're recorded as missed.
+        let mut missed_any = false;
+        let last = settings::repo::get_value::<String>(c, LAST_TICK_KEY)?.and_then(|s| parse_utc(&s));
+        if let Some(last) = last {
+            let from = last.max(now - chrono::Duration::hours(MAX_CATCH_UP_HOURS));
+            let to = now - chrono::Duration::minutes(alerts::GRACE_MINUTES);
+            for alert in alerts::alerts_between(c, from, to)? {
+                if reminders_repo::mark_fired(c, &alert.key)? {
+                    missed::record(c, &alert, missed::REASON_NOT_RUNNING)?;
+                    missed_any = true;
+                }
+            }
+        }
+        settings::repo::set_value(c, LAST_TICK_KEY, &now_s)?;
+        Ok((out, missed_any))
     })?;
 
-    let prefs = state.db.with(settings::repo::load)?;
+    if missed_any {
+        data_changed(app, Domain::Reminders);
+    }
     for alert in fired {
-        deliver(app, &alert, prefs.notifications_enabled);
+        deliver(app, &alert);
     }
 
     maybe_random_visit(app)?;
     Ok(())
 }
 
-fn deliver(app: &AppHandle, alert: &Alert, notify: bool) {
+/// Reminders are delivered by the mascot (plus an in-app toast if the window is open).
+fn deliver(app: &AppHandle, alert: &Alert) {
     log::info!("alert: {} — {}", alert.title, alert.body);
-    if notify {
-        if let Err(e) = app.notification().builder().title(&alert.title).body(&alert.body).show() {
-            log::warn!("notification failed: {e}");
-        }
-    }
     let _ = app.emit(ALERT_FIRED, alert);
     let appearance =
         Appearance::new(&alert.mascot_event, alert.body.clone(), Some(alert.clone())).kind(AppearanceKind::Scheduled);
-    overlay::request(app, appearance, Some(alert.source));
+    if let Some(reason) = overlay::request(app, appearance) {
+        reminders_commands::record_missed(app, alert, reason);
+    }
+}
+
+/// Routine and event entries from earlier days are no longer actionable.
+fn clear_stale_missed(app: &AppHandle) {
+    let today = Local::now().date_naive();
+    let Some(start) = local_at(today, chrono::NaiveTime::MIN) else { return };
+    let start = start.with_timezone(&Utc).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    if let Err(e) = app.state::<AppState>().db.with(|c| missed::clear_stale(c, &start)) {
+        log::warn!("could not clear old missed reminders: {e}");
+    }
+    data_changed(app, Domain::Reminders);
 }
 
 /// Occasional, unobtrusive visits. Never during quiet hours, fullscreen apps,
@@ -114,7 +144,7 @@ fn maybe_random_visit(app: &AppHandle) -> AppResult<()> {
     }
     let message = compose_random_message(app, r.mention_unfinished, &r.messages)?;
     let (event, text) = message;
-    overlay::request(app, Appearance::new(event, text, None).kind(AppearanceKind::Random), None);
+    let _ = overlay::request(app, Appearance::new(event, text, None).kind(AppearanceKind::Random));
     Ok(())
 }
 

@@ -1,5 +1,7 @@
 //! Application settings. Every field has a default, so adding new settings in
 //! future versions never breaks existing stored JSON.
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::core::validate;
@@ -16,7 +18,6 @@ pub struct AppSettings {
     pub launch_at_startup: bool,
     pub start_minimized: bool,
     pub global_shortcut: String,
-    pub notifications_enabled: bool,
     pub default_event_offsets: Vec<i64>,
     pub snooze_minutes: i64,
     pub mascot: MascotSettings,
@@ -33,7 +34,6 @@ impl Default for AppSettings {
             launch_at_startup: false,
             start_minimized: false,
             global_shortcut: "CommandOrControl+Alt+Space".into(),
-            notifications_enabled: true,
             default_event_offsets: vec![5],
             snooze_minutes: 10,
             mascot: MascotSettings::default(),
@@ -97,27 +97,33 @@ pub struct SoundSettings {
     /// Random visits are silent by default so they never startle you.
     pub random_visits: bool,
     pub clicks: bool,
+    /// Sound id per moment (`visit`, `reminder`, `celebrate`, `click`, `dismiss`); "none" = silent.
+    pub picks: BTreeMap<String, String>,
 }
+
+pub const SOUND_SLOTS: &[&str] = &["visit", "reminder", "celebrate", "click", "dismiss"];
 
 impl Default for SoundSettings {
     fn default() -> Self {
-        Self { enabled: true, volume: 0.5, random_visits: false, clicks: true }
+        let picks = [("visit", "blip"), ("reminder", "ding-ding"), ("celebrate", "fanfare"), ("click", "boop"), ("dismiss", "drop")]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        Self { enabled: true, volume: 0.5, random_visits: false, clicks: true, picks }
     }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ScheduledAppearances {
+    /// The mascot appears for routines, timed tasks, events and reminders.
     pub enabled: bool,
-    pub routines: bool,
-    pub tasks: bool,
-    pub events: bool,
     pub celebrate_completions: bool,
 }
 
 impl Default for ScheduledAppearances {
     fn default() -> Self {
-        Self { enabled: true, routines: true, tasks: true, events: true, celebrate_completions: true }
+        Self { enabled: true, celebrate_completions: true }
     }
 }
 
@@ -211,6 +217,13 @@ impl AppSettings {
             return Err(invalid("messages must be under 200 characters"));
         }
         m.sound.volume = m.sound.volume.clamp(0.0, 1.0);
+        // Only known moments, and sound ids that are short slugs (the frontend owns the library).
+        m.sound.picks.retain(|slot, id| {
+            SOUND_SLOTS.contains(&slot.as_str())
+                && !id.is_empty()
+                && id.len() <= 32
+                && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        });
         Ok(self)
     }
 }

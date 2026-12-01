@@ -5,6 +5,7 @@ use super::model::{HistoryDay, Routine, RoutineInput, RoutineView};
 use super::repo;
 use crate::core::events::{data_changed, Domain};
 use crate::core::validate;
+use crate::features::reminders::{missed, model::AlertSource};
 use crate::error::{invalid, AppResult};
 use crate::platform::overlay;
 use crate::state::AppState;
@@ -46,7 +47,10 @@ pub fn routine_set_enabled(app: AppHandle, state: State<AppState>, id: String, e
 #[tauri::command]
 pub fn routine_delete(app: AppHandle, state: State<AppState>, id: String) -> AppResult<()> {
     validate::id(&id)?;
-    state.db.with(|c| repo::delete(c, &id))?;
+    state.db.with(|c| {
+        repo::delete(c, &id)?;
+        missed::clear_source(c, AlertSource::Routine, &id)
+    })?;
     data_changed(&app, Domain::Routines);
     Ok(())
 }
@@ -73,6 +77,9 @@ pub fn routine_set_completed(
     validate::date(&date)?;
     let routine = state.db.with(|c| {
         repo::set_completion(c, &id, &date, completed)?;
+        if completed {
+            missed::clear_source(c, AlertSource::Routine, &id)?;
+        }
         repo::get(c, &id)
     })?;
     data_changed(&app, Domain::Routines);

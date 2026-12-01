@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
-import { CalendarPlus, Plus, Sparkles } from "lucide-react";
 import { call, errorMessage } from "@/shared/api/ipc";
 import { useQuery } from "@/shared/hooks/useQuery";
-import { IconButton, SectionLabel } from "@/shared/ui/primitives";
+import { SectionLabel } from "@/shared/ui/primitives";
 import { toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/cn";
 import { parseISODate, todayISO } from "@/shared/lib/dates";
@@ -12,8 +11,9 @@ import { TaskEditor } from "@/features/tasks/TaskEditor";
 import { RoutineCard } from "@/features/routines/RoutineCard";
 import { RoutineEditor } from "@/features/routines/RoutineEditor";
 import { routinesApi } from "@/features/routines/api";
-import { ReminderEditor } from "@/features/reminders/ReminderEditor";
-import { UpcomingList } from "@/features/reminders/UpcomingList";
+import { EventEditor } from "@/features/reminders/EventEditor";
+import { MissedList } from "@/features/reminders/MissedList";
+import { EventList } from "@/features/reminders/EventList";
 import type { DailyOverview, Reminder, RoutineView, Task } from "@/shared/types";
 
 function greeting(): string {
@@ -49,7 +49,6 @@ function ProgressRing({ value, size = 46 }: { value: number; size?: number }) {
 export default function DailyPage() {
   const { data, setData } = useQuery(() => call<DailyOverview>("daily_overview"), ["tasks", "routines", "reminders"]);
   const lists = useQuery(tasksApi.lists, ["tasks"]);
-  const [quick, setQuick] = useState("");
   const [task, setTask] = useState<{ open: boolean; task: Task | null }>({ open: false, task: null });
   const [routine, setRoutine] = useState<{ open: boolean; routine: RoutineView | null }>({ open: false, routine: null });
   const [reminder, setReminder] = useState<{ open: boolean; reminder: Reminder | null }>({ open: false, reminder: null });
@@ -68,15 +67,6 @@ export default function DailyPage() {
   const toggleRoutine = async (r: RoutineView, v: boolean) => {
     setData((d) => d && { ...d, routines: d.routines.map((x) => (x.id === r.id ? { ...x, completedToday: v } : x)) });
     await routinesApi.setCompleted(r.id, v).catch((e) => toast.error(errorMessage(e)));
-  };
-  const addQuick = async () => {
-    const title = quick.trim();
-    const listId = lists.data?.[0]?.id;
-    if (!title || !listId) return;
-    setQuick("");
-    await tasksApi
-      .create({ listId, title, notes: "", priority: 0, dueDate: today, dueTime: null, remindOffsetMinutes: null, checklist: [] })
-      .catch((e) => toast.error(errorMessage(e)));
   };
 
   const dateTitle = parseISODate(today).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
@@ -115,6 +105,15 @@ export default function DailyPage() {
         </div>
       )}
 
+      {(data?.missed.length ?? 0) > 0 && (
+        <>
+          <SectionLabel>
+            <span className="text-danger">Missed · {data!.missed.length}</span>
+          </SectionLabel>
+          <MissedList items={data!.missed} />
+        </>
+      )}
+
       <SectionLabel>Routines</SectionLabel>
       {routines.length === 0 ? (
         <p className="px-1 text-[12.5px] text-faint">Nothing scheduled today.</p>
@@ -128,25 +127,7 @@ export default function DailyPage() {
         </div>
       )}
 
-      <SectionLabel
-        right={
-          <IconButton label="New task" size="sm" onClick={() => setTask({ open: true, task: null })}>
-            <Plus size={13} />
-          </IconButton>
-        }
-      >
-        Tasks
-      </SectionLabel>
-      <div className="mb-1 flex items-center gap-2 rounded-xl border border-dashed border-line px-3 focus-within:border-accent/50 focus-within:bg-surface">
-        <Plus size={14} className="text-faint" />
-        <input
-          value={quick}
-          onChange={(e) => setQuick(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void addQuick()}
-          placeholder="Add a task for today…"
-          className="h-9 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint"
-        />
-      </div>
+      <SectionLabel>Tasks</SectionLabel>
       {tasks.length === 0 ? (
         <p className="px-1 text-[12.5px] text-faint">No tasks due. Enjoy the calm.</p>
       ) : (
@@ -166,26 +147,16 @@ export default function DailyPage() {
         </div>
       )}
 
-      <SectionLabel
-        right={
-          <IconButton label="New reminder or event" size="sm" onClick={() => setReminder({ open: true, reminder: null })}>
-            <CalendarPlus size={13} />
-          </IconButton>
-        }
-      >
-        Upcoming
-      </SectionLabel>
-      {(data?.upcoming.length ?? 0) === 0 ? (
-        <button onClick={() => setReminder({ open: true, reminder: null })} className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[12.5px] text-faint hover:bg-surface-2 hover:text-muted">
-          <Sparkles size={13} /> Add an event and your mascot will pop in before it starts.
-        </button>
+      <SectionLabel>Events</SectionLabel>
+      {(data?.events.length ?? 0) === 0 ? (
+        <p className="px-1 text-[12.5px] text-faint">No events today or tomorrow.</p>
       ) : (
-        <UpcomingList items={data!.upcoming} onOpen={(r) => setReminder({ open: true, reminder: r })} />
+        <EventList items={data!.events} onOpen={(r) => setReminder({ open: true, reminder: r })} />
       )}
 
       <TaskEditor open={task.open} task={task.task} lists={lists.data ?? []} defaultDueDate={today} onClose={() => setTask({ open: false, task: null })} />
       <RoutineEditor open={routine.open} routine={routine.routine} onClose={() => setRoutine({ open: false, routine: null })} />
-      <ReminderEditor open={reminder.open} reminder={reminder.reminder} onClose={() => setReminder({ open: false, reminder: null })} />
+      <EventEditor open={reminder.open} reminder={reminder.reminder} onClose={() => setReminder({ open: false, reminder: null })} />
     </div>
   );
 }

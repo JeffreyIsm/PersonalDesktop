@@ -4,8 +4,9 @@ import { useSettingsStore } from "@/features/settings/store";
 import { Card, Row } from "@/features/settings/SettingsPage";
 import { errorMessage } from "@/shared/api/ipc";
 import { mascotsApi } from "./api";
-import { playSfx, SFX_LABELS, type Sfx } from "./sound";
-import { Button, IconButton, Input, NumberStepper, SectionLabel, Select, Toggle } from "@/shared/ui/primitives";
+import { DEFAULT_PICKS, NONE, playSound, soundFor, SOUND_SLOTS, SOUNDS } from "./sound";
+import { Button, IconButton, Input, NumberStepper, Select, Toggle } from "@/shared/ui/primitives";
+import { AccordionSection, useAccordion } from "@/shared/ui/Accordion";
 import { toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/cn";
 import type { AppSettings, MascotSettings } from "@/shared/types";
@@ -124,187 +125,218 @@ function PlacementPreview() {
   );
 }
 
+const CORNER_LABELS: Record<MascotSettings["position"], string> = {
+  "bottom-right": "Bottom right",
+  "bottom-left": "Bottom left",
+  "top-right": "Top right",
+  "top-left": "Top left",
+  random: "Random corner",
+};
+
 export function MascotBehavior() {
   const { settings, update } = useSettingsStore();
+  const section = useAccordion();
   if (!settings) return null;
   const m = settings.mascot;
   const patch = (fn: (m: MascotSettings) => MascotSettings) =>
     update((s) => ({ ...s, mascot: fn(s.mascot) })).catch((e) => toast.error(errorMessage(e)));
+  const patchApp = (fn: (s: AppSettings) => AppSettings) => update(fn).catch((e) => toast.error(errorMessage(e)));
   const random = (r: Partial<MascotSettings["random"]>) => patch((x) => ({ ...x, random: { ...x.random, ...r } }));
   const sound = (r: Partial<MascotSettings["sound"]>) => patch((x) => ({ ...x, sound: { ...x.sound, ...r } }));
-  const patchApp = (fn: (s: AppSettings) => AppSettings) => update(fn).catch((e) => toast.error(errorMessage(e)));
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-2">
+      {/* Master switch: the only always-visible control. */}
       <Card>
-        <Row label="Desktop mascot" hint="Master switch for all appearances.">
-          <Toggle checked={m.enabled} onChange={(v) => patch((x) => ({ ...x, enabled: v }))} />
-        </Row>
-        <Row label="Pause for an hour">
-          <Button size="sm" onClick={() => mascotsApi.pause(60).then(() => toast.info("Mascot paused for 1 hour"))}>
-            Pause
-          </Button>
-        </Row>
+        <div className="flex items-center justify-between gap-4 px-3 py-3">
+          <div className="min-w-0">
+            <p className="text-[14px] font-semibold">Mascot</p>
+            <p className="text-[11.5px] text-faint">{m.enabled ? "On: your mascot can appear on your desktop." : "Off: your mascot never appears."}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className={cn("text-[12px] font-semibold", m.enabled ? "text-accent" : "text-faint")}>{m.enabled ? "On" : "Off"}</span>
+            <Toggle checked={m.enabled} onChange={(v) => patch((x) => ({ ...x, enabled: v }))} label="Mascot on or off" />
+          </div>
+        </div>
       </Card>
 
-      <SectionLabel>Reminders</SectionLabel>
-      <Card>
-        <Row label="Show up for reminders" hint="When something you scheduled is due.">
-          <Toggle checked={m.scheduled.enabled} onChange={(v) => patch((x) => ({ ...x, scheduled: { ...x.scheduled, enabled: v } }))} />
-        </Row>
-        {m.scheduled.enabled && (
-          <>
-            <Row label="Routines">
-              <Toggle checked={m.scheduled.routines} onChange={(v) => patch((x) => ({ ...x, scheduled: { ...x.scheduled, routines: v } }))} />
-            </Row>
-            <Row label="Tasks with a due time">
-              <Toggle checked={m.scheduled.tasks} onChange={(v) => patch((x) => ({ ...x, scheduled: { ...x.scheduled, tasks: v } }))} />
-            </Row>
-            <Row label="Events and reminders">
-              <Toggle checked={m.scheduled.events} onChange={(v) => patch((x) => ({ ...x, scheduled: { ...x.scheduled, events: v } }))} />
-            </Row>
-          </>
-        )}
-        <Row label="Also send a Windows notification" hint="Lands in the notification center, even when the mascot is off or in quiet hours.">
-          <Toggle checked={settings.notificationsEnabled} onChange={(v) => patchApp((s) => ({ ...s, notificationsEnabled: v }))} />
-        </Row>
-        <Row label="Snooze button waits">
-          <NumberStepper value={settings.snoozeMinutes} min={1} max={240} step={5} suffix="min" onChange={(v) => patchApp((s) => ({ ...s, snoozeMinutes: v }))} />
-        </Row>
-        <Row label="Celebrate completions" hint="When you tick off a task or routine in TickBit, or press Done! on the mascot.">
-          <Toggle checked={m.scheduled.celebrateCompletions} onChange={(v) => patch((x) => ({ ...x, scheduled: { ...x.scheduled, celebrateCompletions: v } }))} />
-        </Row>
-      </Card>
+      <div className={cn("flex flex-col gap-2 transition-opacity", !m.enabled && "opacity-50")}>
+        <AccordionSection
+          title="Reminders"
+          summary={m.scheduled.enabled ? `Appears for reminders · snooze ${settings.snoozeMinutes} min` : "Doesn't appear for reminders"}
+          open={section.isOpen("reminders")}
+          onToggle={() => section.toggle("reminders")}
+        >
+          <Row label="Appear for reminders" hint="Routines, tasks with a due time, events and reminders.">
+            <Toggle checked={m.scheduled.enabled} onChange={(v) => patch((x) => ({ ...x, scheduled: { ...x.scheduled, enabled: v } }))} />
+          </Row>
+          <Row label="Snooze button waits" hint="The Snooze button on the mascot's speech bubble during a reminder.">
+            <NumberStepper value={settings.snoozeMinutes} min={1} max={240} step={5} suffix="min" onChange={(v) => patchApp((s) => ({ ...s, snoozeMinutes: v }))} />
+          </Row>
+          <Row label="Celebrate completions" hint="When you tick off a task or routine, or press Done! on the mascot.">
+            <Toggle checked={m.scheduled.celebrateCompletions} onChange={(v) => patch((x) => ({ ...x, scheduled: { ...x.scheduled, celebrateCompletions: v } }))} />
+          </Row>
+        </AccordionSection>
 
-      <SectionLabel>Random visits</SectionLabel>
-      <Card>
-        <Row label="Random visits" hint="Drops by now and then with one of your lines. Never during quiet hours or fullscreen apps.">
-          <Toggle checked={m.random.enabled} onChange={(v) => random({ enabled: v })} />
-        </Row>
-        {m.random.enabled && (
-          <>
-            <Row label="At most once every" hint={minutesLabel(m.random.minMinutesBetween)}>
-              <NumberStepper value={m.random.minMinutesBetween} min={5} max={1440} step={15} suffix="min" onChange={(v) => random({ minMinutesBetween: v })} />
-            </Row>
-            <Row label="Max visits per day">
-              <NumberStepper value={m.random.maxPerDay} min={1} max={200} onChange={(v) => random({ maxPerDay: v })} />
-            </Row>
-            <Row label="Active between">
+        <AccordionSection
+          title="Random visits"
+          summary={m.random.enabled ? `Up to ${m.random.maxPerDay} a day · at most every ${minutesLabel(m.random.minMinutesBetween)}` : "Off"}
+          open={section.isOpen("random")}
+          onToggle={() => section.toggle("random")}
+        >
+          <Row label="Random visits" hint="Drops by now and then with one of your lines. Never during quiet hours or fullscreen apps.">
+            <Toggle checked={m.random.enabled} onChange={(v) => random({ enabled: v })} />
+          </Row>
+          {m.random.enabled && (
+            <>
+              <Row label="At most once every" hint={minutesLabel(m.random.minMinutesBetween)}>
+                <NumberStepper value={m.random.minMinutesBetween} min={5} max={1440} step={15} suffix="min" onChange={(v) => random({ minMinutesBetween: v })} />
+              </Row>
+              <Row label="Max visits per day">
+                <NumberStepper value={m.random.maxPerDay} min={1} max={200} onChange={(v) => random({ maxPerDay: v })} />
+              </Row>
+              <Row label="Active between">
+                <div className="flex items-center gap-1.5 text-faint">
+                  <TimeInput value={m.random.activeStart} onChange={(v) => random({ activeStart: v })} />–
+                  <TimeInput value={m.random.activeEnd} onChange={(v) => random({ activeEnd: v })} />
+                </div>
+              </Row>
+              <Row label="If I close a visit early, stay away for" hint="Closing with ✕ or right-click means “not now”. Visits that leave on their own don't count.">
+                <NumberStepper value={m.random.cooldownAfterDismissMinutes} min={0} max={1440} step={15} suffix="min" onChange={(v) => random({ cooldownAfterDismissMinutes: v })} />
+              </Row>
+              <Row label="Sometimes mention unfinished routines" hint="e.g. “LeetCode is still waiting for you today.”">
+                <Toggle checked={m.random.mentionUnfinished} onChange={(v) => random({ mentionUnfinished: v })} />
+              </Row>
+              <div className="p-2">
+                <RandomLines lines={m.random.messages} onChange={(messages) => random({ messages })} />
+              </div>
+            </>
+          )}
+        </AccordionSection>
+
+        <AccordionSection
+          title="Placement & timing"
+          summary={`${CORNER_LABELS[m.position]} · stays ${m.displaySeconds}s${m.quietHoursEnabled ? ` · quiet ${m.quietStart}–${m.quietEnd}` : ""}`}
+          open={section.isOpen("placement")}
+          onToggle={() => section.toggle("placement")}
+        >
+          <PlacementPreview />
+          <Row label="Corner">
+            <Select value={m.position} onChange={(e) => patch((x) => ({ ...x, position: e.target.value as MascotSettings["position"] }))} className="w-40">
+              {Object.entries(CORNER_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {value === "random" ? "Random (each visit)" : label}
+                </option>
+              ))}
+            </Select>
+          </Row>
+          <Row label="Screen">
+            <Select value={m.monitor} onChange={(e) => patch((x) => ({ ...x, monitor: e.target.value }))} className="w-40">
+              <option value="primary">Primary display</option>
+              <option value="cursor">Where my cursor is</option>
+              <option value="0">Display 1</option>
+              <option value="1">Display 2</option>
+              <option value="2">Display 3</option>
+            </Select>
+          </Row>
+          <Row label="Size" hint={`${m.scale}× pixels`}>
+            <input type="range" min={2} max={8} value={m.scale} onChange={(e) => patch((x) => ({ ...x, scale: Number(e.target.value) }))} className="w-32 accent-[var(--accent)]" />
+          </Row>
+          <Row label="Distance from edge" hint={`${m.offsetX}px`}>
+            <input
+              type="range"
+              min={0}
+              max={200}
+              value={m.offsetX}
+              onChange={(e) => patch((x) => ({ ...x, offsetX: Number(e.target.value), offsetY: Number(e.target.value) }))}
+              className="w-32 accent-[var(--accent)]"
+            />
+          </Row>
+          <Row label="Stays on screen for" hint="Hovering the mascot pauses the timer.">
+            <NumberStepper value={m.displaySeconds} min={3} max={120} suffix="s" onChange={(v) => patch((x) => ({ ...x, displaySeconds: v }))} />
+          </Row>
+          <Row label="Stay hidden over fullscreen apps">
+            <Toggle checked={m.avoidFullscreen} onChange={(v) => patch((x) => ({ ...x, avoidFullscreen: v }))} />
+          </Row>
+          <Row label="Quiet hours" hint="The mascot doesn't appear during these hours.">
+            <Toggle checked={m.quietHoursEnabled} onChange={(v) => patch((x) => ({ ...x, quietHoursEnabled: v }))} />
+          </Row>
+          {m.quietHoursEnabled && (
+            <Row label="Quiet between">
               <div className="flex items-center gap-1.5 text-faint">
-                <TimeInput value={m.random.activeStart} onChange={(v) => random({ activeStart: v })} />–
-                <TimeInput value={m.random.activeEnd} onChange={(v) => random({ activeEnd: v })} />
+                <TimeInput value={m.quietStart} onChange={(v) => patch((x) => ({ ...x, quietStart: v }))} />–
+                <TimeInput value={m.quietEnd} onChange={(v) => patch((x) => ({ ...x, quietEnd: v }))} />
               </div>
             </Row>
-            <Row
-              label="If I close a visit early, stay away for"
-              hint="Closing with ✕ or right-click means “not now”. Visits that leave on their own don't count."
-            >
-              <NumberStepper value={m.random.cooldownAfterDismissMinutes} min={0} max={1440} step={15} suffix="min" onChange={(v) => random({ cooldownAfterDismissMinutes: v })} />
-            </Row>
-            <Row label="Sometimes mention unfinished routines" hint="e.g. “LeetCode is still waiting for you today.”">
-              <Toggle checked={m.random.mentionUnfinished} onChange={(v) => random({ mentionUnfinished: v })} />
-            </Row>
-          </>
-        )}
-      </Card>
-      {m.random.enabled && (
-        <div className="mt-2">
-          <RandomLines lines={m.random.messages} onChange={(messages) => random({ messages })} />
-        </div>
-      )}
+          )}
+        </AccordionSection>
 
-      <SectionLabel>Placement & timing</SectionLabel>
-      <Card>
-        <PlacementPreview />
-        <Row label="Corner">
-          <Select value={m.position} onChange={(e) => patch((x) => ({ ...x, position: e.target.value as MascotSettings["position"] }))} className="w-40">
-            <option value="bottom-right">Bottom right</option>
-            <option value="bottom-left">Bottom left</option>
-            <option value="top-right">Top right</option>
-            <option value="top-left">Top left</option>
-            <option value="random">Random (each visit)</option>
-          </Select>
-        </Row>
-        <Row label="Screen">
-          <Select value={m.monitor} onChange={(e) => patch((x) => ({ ...x, monitor: e.target.value }))} className="w-40">
-            <option value="primary">Primary display</option>
-            <option value="cursor">Where my cursor is</option>
-            <option value="0">Display 1</option>
-            <option value="1">Display 2</option>
-            <option value="2">Display 3</option>
-          </Select>
-        </Row>
-        <Row label="Size" hint={`${m.scale}× pixels`}>
-          <input type="range" min={2} max={8} value={m.scale} onChange={(e) => patch((x) => ({ ...x, scale: Number(e.target.value) }))} className="w-32 accent-[var(--accent)]" />
-        </Row>
-        <Row label="Distance from edge" hint={`${m.offsetX}px`}>
-          <input
-            type="range"
-            min={0}
-            max={200}
-            value={m.offsetX}
-            onChange={(e) => patch((x) => ({ ...x, offsetX: Number(e.target.value), offsetY: Number(e.target.value) }))}
-            className="w-32 accent-[var(--accent)]"
-          />
-        </Row>
-        <Row label="Stays on screen for" hint="Hovering the mascot pauses the timer.">
-          <NumberStepper value={m.displaySeconds} min={3} max={120} suffix="s" onChange={(v) => patch((x) => ({ ...x, displaySeconds: v }))} />
-        </Row>
-        <Row label="Stay hidden over fullscreen apps">
-          <Toggle checked={m.avoidFullscreen} onChange={(v) => patch((x) => ({ ...x, avoidFullscreen: v }))} />
-        </Row>
-        <Row label="Quiet hours" hint="No appearances (notifications still arrive).">
-          <Toggle checked={m.quietHoursEnabled} onChange={(v) => patch((x) => ({ ...x, quietHoursEnabled: v }))} />
-        </Row>
-        {m.quietHoursEnabled && (
-          <Row label="Quiet between">
-            <div className="flex items-center gap-1.5 text-faint">
-              <TimeInput value={m.quietStart} onChange={(v) => patch((x) => ({ ...x, quietStart: v }))} />–
-              <TimeInput value={m.quietEnd} onChange={(v) => patch((x) => ({ ...x, quietEnd: v }))} />
-            </div>
+        <AccordionSection
+          title="Sound"
+          summary={m.sound.enabled ? `On · ${Math.round(m.sound.volume * 100)}% volume` : "Off"}
+          open={section.isOpen("sound")}
+          onToggle={() => section.toggle("sound")}
+        >
+          <Row label="Sound effects" hint="Little 8-bit sounds when your mascot shows up.">
+            <Toggle checked={m.sound.enabled} onChange={(v) => sound({ enabled: v })} />
           </Row>
-        )}
-      </Card>
-
-      <SectionLabel>Sound</SectionLabel>
-      <Card>
-        <Row label="Sound effects" hint="Little 8-bit jingles when your mascot shows up.">
-          <Toggle checked={m.sound.enabled} onChange={(v) => sound({ enabled: v })} />
-        </Row>
-        {m.sound.enabled && (
-          <>
-            <Row label="Volume" hint={`${Math.round(m.sound.volume * 100)}%`}>
-              <input
-                type="range"
-                min={5}
-                max={100}
-                value={Math.round(m.sound.volume * 100)}
-                onChange={(e) => sound({ volume: Number(e.target.value) / 100 })}
-                onPointerUp={() => playSfx("appear", m.sound.volume)}
-                className="w-32 accent-[var(--accent)]"
-              />
-            </Row>
-            <Row label="Play on random visits" hint="Off by default so visits never startle you.">
-              <Toggle checked={m.sound.randomVisits} onChange={(v) => sound({ randomVisits: v })} />
-            </Row>
-            <Row label="Click and dismiss sounds">
-              <Toggle checked={m.sound.clicks} onChange={(v) => sound({ clicks: v })} />
-            </Row>
-            <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2.5">
-              <Volume2 size={13} className="mr-0.5 text-faint" />
-              {(["appear", "reminder", "celebrate", "click", "dismiss"] as Sfx[]).map((k) => (
-                <button
-                  key={k}
-                  onClick={() => playSfx(k, m.sound.volume)}
-                  className="h-7 rounded-lg bg-surface-2 px-2.5 font-pixel text-[12.5px] text-fg transition-colors hover:bg-surface-3 active:translate-y-px"
-                >
-                  {SFX_LABELS[k]}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-      </Card>
+          {m.sound.enabled && (
+            <>
+              <Row label="Volume" hint={`${Math.round(m.sound.volume * 100)}%`}>
+                <input
+                  type="range"
+                  min={5}
+                  max={100}
+                  value={Math.round(m.sound.volume * 100)}
+                  onChange={(e) => sound({ volume: Number(e.target.value) / 100 })}
+                  onPointerUp={() => playSound(soundFor("visit", m.sound.picks), m.sound.volume)}
+                  className="w-32 accent-[var(--accent)]"
+                />
+              </Row>
+              <Row label="Play on random visits" hint="Off by default so visits never startle you.">
+                <Toggle checked={m.sound.randomVisits} onChange={(v) => sound({ randomVisits: v })} />
+              </Row>
+              <Row label="Click and dismiss sounds">
+                <Toggle checked={m.sound.clicks} onChange={(v) => sound({ clicks: v })} />
+              </Row>
+              <div className="px-2.5 py-2.5">
+                <p className="mb-2 flex items-center gap-1.5 text-[13px]">
+                  <Volume2 size={13} className="text-faint" /> Sound for each moment
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  {SOUND_SLOTS.map(({ key, label }) => {
+                    const current = soundFor(key, m.sound.picks);
+                    const muted = (key === "click" || key === "dismiss") && !m.sound.clicks;
+                    return (
+                      <div key={key} className={cn("flex items-center gap-2", muted && "opacity-50")}>
+                        <span className="w-[118px] shrink-0 text-[12.5px] text-muted">{label}</span>
+                        <Select
+                          value={current}
+                          onChange={(e) => {
+                            sound({ picks: { ...DEFAULT_PICKS, ...m.sound.picks, [key]: e.target.value } });
+                            playSound(e.target.value, m.sound.volume);
+                          }}
+                          className="h-7 min-w-0 flex-1 text-[12.5px]"
+                        >
+                          {Object.entries(SOUNDS).map(([id, def]) => (
+                            <option key={id} value={id}>
+                              {def.label}
+                            </option>
+                          ))}
+                          <option value={NONE}>None (silent)</option>
+                        </Select>
+                        <IconButton label={`Play ${label.toLowerCase()} sound`} size="sm" disabled={current === NONE} onClick={() => playSound(current, m.sound.volume)}>
+                          <Play size={11} />
+                        </IconButton>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+        </AccordionSection>
+      </div>
     </div>
   );
 }

@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Download, MonitorUp, Palette, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
+import { Copy, Download, MonitorUp, Palette, Plus, RotateCcw, Sparkles, Trash2, Upload } from "lucide-react";
 import { mascotsApi } from "./api";
 import { MASCOT_EVENTS, resolveAnimation, type MascotMeta } from "./engine/format";
 import { SpriteCanvas } from "./components/SpriteCanvas";
 import { MascotBehavior } from "./MascotBehavior";
+import { AiMascotSheet } from "./ai/AiMascotSheet";
 import { useMascot } from "./useMascots";
 import { useSettingsStore } from "@/features/settings/store";
 import { errorMessage } from "@/shared/api/ipc";
 import { useQuery } from "@/shared/hooks/useQuery";
 import { Button, IconButton, Segmented, SectionLabel } from "@/shared/ui/primitives";
+import { Sheet } from "@/shared/ui/Sheet";
 import { toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/cn";
 
@@ -36,6 +38,8 @@ export default function MascotsPage() {
   const { data: metas } = useQuery(mascotsApi.list, ["mascots"]);
   const { settings, update } = useSettingsStore();
   const [selected, setSelected] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<MascotMeta | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
   const [event, setEvent] = useState("idle");
   // One-shot animations (e.g. Excited) replay after a pause; the chosen chip stays selected.
   const [replay, setReplay] = useState(0);
@@ -142,7 +146,7 @@ export default function MascotsPage() {
                     >
                       <Download size={13} />
                     </IconButton>
-                    <IconButton label="Delete" size="sm" onClick={() => run(mascotsApi.remove(focus.id), "Deleted")}>
+                    <IconButton label="Delete" size="sm" onClick={() => setConfirmDelete(focus)}>
                       <Trash2 size={13} />
                     </IconButton>
                   </div>
@@ -176,9 +180,60 @@ export default function MascotsPage() {
               <Plus size={18} />
               <span className="text-[12px] font-medium">Create</span>
             </button>
+            <button
+              onClick={() => setAiOpen(true)}
+              className="flex min-h-[104px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-accent/50 bg-accent/5 text-accent transition-colors hover:bg-accent/10"
+            >
+              <Sparkles size={18} />
+              <span className="text-[12px] font-medium">Create with AI</span>
+            </button>
           </div>
         </>
       )}
+
+      <AiMascotSheet
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        onCreated={(meta) => {
+          setSelected(meta.id);
+          choose("idle");
+        }}
+      />
+
+      <Sheet
+        open={!!confirmDelete}
+        onClose={() => setConfirmDelete(null)}
+        title={`Delete ${confirmDelete?.name ?? "mascot"}?`}
+        footer={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              icon={<Trash2 size={13} />}
+              onClick={() => {
+                const target = confirmDelete;
+                setConfirmDelete(null);
+                if (target) run(mascotsApi.remove(target.id), `Deleted ${target.name}`);
+              }}
+            >
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-2 text-[13px] text-muted">
+          <p>This permanently removes its artwork, animations and voice lines.</p>
+          {confirmDelete?.id === activeId && <p>It's your active mascot, so TickBit will switch to another one.</p>}
+          {confirmDelete?.isSample ? (
+            <p>It's a sample mascot, so you can bring it back later with “Restore sample mascots”.</p>
+          ) : (
+            <p>Want a backup? Cancel and use Export first.</p>
+          )}
+        </div>
+      </Sheet>
     </div>
   );
 }

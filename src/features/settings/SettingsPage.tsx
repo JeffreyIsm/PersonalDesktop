@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react";
 import { Power } from "lucide-react";
 import { useSettingsStore } from "./store";
 import { call, errorMessage } from "@/shared/api/ipc";
-import { Button, Segmented, SectionLabel, Toggle } from "@/shared/ui/primitives";
+import { Button, Segmented, Toggle } from "@/shared/ui/primitives";
+import { AccordionSection, useAccordion } from "@/shared/ui/Accordion";
 import { isMac } from "@/shared/ui/Titlebar";
 import { toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/cn";
@@ -69,15 +70,21 @@ function ShortcutRecorder({ value, onChange }: { value: string; onChange: (v: st
 
 export default function SettingsPage() {
   const { settings, info, update } = useSettingsStore();
+  const section = useAccordion();
   if (!settings) return null;
   const patch = (fn: (s: AppSettings) => AppSettings) => update(fn).catch((e) => toast.error(errorMessage(e)));
+  const themeLabel = { dark: "Dark", light: "Light", system: "Auto" }[settings.theme];
 
   return (
-    <div className="flex flex-col pt-1">
+    <div className="flex flex-col gap-2 pt-1">
       <h1 className="px-1 pb-1 font-display text-[20px] font-semibold tracking-tight">Settings</h1>
 
-      <SectionLabel>Appearance</SectionLabel>
-      <Card>
+      <AccordionSection
+        title="Appearance"
+        summary={`${themeLabel} theme · ${settings.accent} · ${Math.round(settings.windowOpacity * 100)}% opacity`}
+        open={section.isOpen("appearance")}
+        onToggle={() => section.toggle("appearance")}
+      >
         <Row label="Theme">
           <Segmented
             value={settings.theme}
@@ -113,10 +120,14 @@ export default function SettingsPage() {
             className="w-32 accent-[var(--accent)]"
           />
         </Row>
-      </Card>
+      </AccordionSection>
 
-      <SectionLabel>Window</SectionLabel>
-      <Card>
+      <AccordionSection
+        title="Window"
+        summary={`${settings.closeToTray ? "Closes to tray" : "Close button quits"} · ${settings.launchAtStartup ? "starts at login" : "manual start"} · ${prettyShortcut(settings.globalShortcut) || "no shortcut"}`}
+        open={section.isOpen("window")}
+        onToggle={() => section.toggle("window")}
+      >
         <Row label="Always on top">
           <Toggle checked={settings.alwaysOnTop} onChange={(v) => patch((s) => ({ ...s, alwaysOnTop: v }))} />
         </Row>
@@ -132,10 +143,14 @@ export default function SettingsPage() {
         <Row label="Show / hide shortcut" hint="Works from anywhere.">
           <ShortcutRecorder value={settings.globalShortcut} onChange={(v) => patch((s) => ({ ...s, globalShortcut: v }))} />
         </Row>
-      </Card>
+      </AccordionSection>
 
-      <SectionLabel>About</SectionLabel>
-      <Card>
+      <AccordionSection
+        title="About"
+        summary={`TickBit ${info?.version ?? ""}`}
+        open={section.isOpen("about")}
+        onToggle={() => section.toggle("about")}
+      >
         <Row label="Version" hint={info ? `${info.platform}` : undefined}>
           <span className="text-[12px] text-muted">{info?.version ?? "–"}</span>
         </Row>
@@ -148,7 +163,7 @@ export default function SettingsPage() {
             Quit
           </Button>
         </Row>
-      </Card>
+      </AccordionSection>
     </div>
   );
 }

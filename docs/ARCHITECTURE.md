@@ -10,7 +10,7 @@ TickBit is a **modular monolith**: one process, one database, but code organized
          ▼  capability-scoped commands                     events ▲
 ┌──────────────────────────── Rust (Tauri) ─────────────────────────┴─┐
 │ features/*/commands.rs → validate → repo.rs (SQL) → emit events     │
-│ scheduler.rs (background thread) → alerts → notifications + overlay │
+│ scheduler.rs (background thread) → alerts → mascot overlay          │
 │ platform/ (overlay window, tray, shortcuts, autostart, fullscreen)  │
 │ db/ (SQLite + versioned migrations)     mascot assets on disk       │
 └─────────────────────────────────────────────────────────────────────┘

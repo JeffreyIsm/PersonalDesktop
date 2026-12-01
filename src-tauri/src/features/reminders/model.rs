@@ -56,6 +56,8 @@ pub struct ReminderInput {
 
 impl ReminderInput {
     pub fn validated(mut self) -> AppResult<Self> {
+        // One-off to-dos belong in Tasks; this feature is for events now.
+        self.kind = ReminderKind::Event;
         self.title = validate::text(&self.title, "Title", 200)?;
         self.notes = validate::optional_text(&self.notes, "Notes", 2000)?;
         validate::utc(&self.starts_at)?;
@@ -110,4 +112,10 @@ pub struct Alert {
     pub body: String,
     /// Mascot event key used to pick the animation, e.g. `routineDue`.
     pub mascot_event: String,
+    /// When the thing is due (UTC, RFC 3339). Used for missed-reminder display.
+    #[serde(default)]
+    pub due_at: String,
+    /// The task/routine/event's own name (e.g. "Team meeting").
+    #[serde(default)]
+    pub subject: String,
 }

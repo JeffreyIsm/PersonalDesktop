@@ -137,6 +137,8 @@ pub fn take_due_snoozes(conn: &Connection, now: &str) -> AppResult<Vec<(Alert, S
                     title: r.get(3)?,
                     body: r.get(4)?,
                     mascot_event: r.get(5)?,
+                    due_at: r.get(6)?,
+                    subject: String::new(),
                 },
                 r.get::<_, String>(6)?,
             ))

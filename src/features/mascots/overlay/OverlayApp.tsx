@@ -9,7 +9,7 @@ import { resolveAnimation, type MascotProject } from "../engine/format";
 import { decodeMascot, type Mascot } from "../engine/model";
 import { SpeechBubble } from "./SpeechBubble";
 import { useDevicePixelRatio } from "@/shared/hooks/useDevicePixelRatio";
-import { playSfx, type Sfx } from "../sound";
+import { playSound, soundFor, type SoundSlot } from "../sound";
 
 type Phase = "hidden" | "enter" | "shown" | "exit";
 
@@ -33,6 +33,8 @@ export function OverlayApp() {
   const spriteRef = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  /** Last hit regions sent to Rust, to skip identical reports. */
+  const lastRegions = useRef("");
   const timer = useRef<number | undefined>(undefined);
   const active = useRef(false);
   const leaving = useRef(false);
@@ -61,9 +63,9 @@ export function OverlayApp() {
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  const sfx = useCallback((kind: Sfx) => {
+  const sfx = useCallback((slot: SoundSlot) => {
     const snd = settingsRef.current?.mascot.sound;
-    if (snd?.enabled) playSfx(kind, snd.volume);
+    if (snd?.enabled) playSound(soundFor(slot, snd.picks), snd.volume);
   }, []);
 
   const play = useCallback((ev: string) => {
@@ -72,8 +74,12 @@ export function OverlayApp() {
   }, []);
 
   /** Puts an appearance on screen: mascot, corner, animation and sound. */
+  /** True once the user responds to the current visit (click, ✕, Done, Snooze, Open). */
+  const interacted = useRef(false);
+
   const present = useCallback(
     (next: Appearance, m: Mascot) => {
+      interacted.current = false;
       setMascot(m);
       setCurrent(next);
       if (next.corner) setCorner(next.corner);
@@ -81,7 +87,7 @@ export function OverlayApp() {
       const snd = settingsRef.current?.mascot.sound;
       if (next.kind === "scheduled") sfx("reminder");
       else if (next.kind === "celebration") sfx("celebrate");
-      else if (next.kind === "preview" || snd?.randomVisits) sfx("appear");
+      else if (next.kind === "preview" || snd?.randomVisits) sfx("visit");
     },
     [play, sfx],
   );
@@ -93,6 +99,7 @@ export function OverlayApp() {
       active.current = false;
       setCurrent(null);
       setPhase("hidden");
+      lastRegions.current = "";
       void call("mascot_overlay_hit_regions", { rects: [] });
       void call("mascot_overlay_done");
       return;
@@ -172,7 +179,13 @@ export function OverlayApp() {
   // Auto-dismiss after the appearance's duration; paused while hovered.
   useEffect(() => {
     if (phase !== "shown" || !current || hovered) return;
-    timer.current = window.setTimeout(leave, current.durationMs);
+    timer.current = window.setTimeout(() => {
+      // A reminder that leaves without any response becomes a missed reminder.
+      if (current.kind === "scheduled" && current.alert && !interacted.current) {
+        void call("mascot_overlay_missed", { alert: current.alert });
+      }
+      leave();
+    }, current.durationMs);
     return () => window.clearTimeout(timer.current);
   }, [phase, current, hovered, leave]);
 
@@ -203,8 +216,21 @@ export function OverlayApp() {
       const rects = elements.flatMap(([label, el]) => {
         if (!el) return [];
         const r = el.getBoundingClientRect();
-        return [{ label, x: (r.x - PAD) * dpr, y: (r.y - PAD) * dpr, w: (r.width + 2 * PAD) * dpr, h: (r.height + 2 * PAD) * dpr }];
+        return [
+          {
+            label,
+            x: Math.round((r.x - PAD) * dpr),
+            y: Math.round((r.y - PAD) * dpr),
+            w: Math.round((r.width + 2 * PAD) * dpr),
+            h: Math.round((r.height + 2 * PAD) * dpr),
+          },
+        ];
       });
+      // Only tell Rust when something actually moved (resize observers and
+      // re-renders fire far more often than the layout changes).
+      const key = JSON.stringify(rects);
+      if (key === lastRegions.current) return;
+      lastRegions.current = key;
       void call("mascot_overlay_hit_regions", { rects });
     };
     report();
@@ -222,6 +248,7 @@ export function OverlayApp() {
   const left = corner.endsWith("left");
 
   const onSpriteClick = () => {
+    interacted.current = true;
     if (!mascot || !current) return;
     play("click");
     if (settings?.mascot.sound.clicks) sfx("click");
@@ -230,6 +257,7 @@ export function OverlayApp() {
   };
 
   const dismiss = () => {
+    interacted.current = true;
     if (settings?.mascot.sound.clicks) sfx("dismiss");
     if (current) void call("mascot_overlay_dismissed", { kind: current.kind });
     if (current?.alert) void call("mascot_overlay_action", { action: "dismiss", alert: current.alert });
@@ -237,6 +265,7 @@ export function OverlayApp() {
   };
 
   const act = (action: "done" | "snooze" | "open") => {
+    interacted.current = true;
     if (!current) return;
     // For "done", the backend queues a celebration appearance right after this one.
     void call("mascot_overlay_action", { action, alert: current.alert });

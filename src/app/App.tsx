@@ -11,6 +11,8 @@ import { Toaster, toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/cn";
 import type { Alert } from "@/shared/types";
 import { UpdateBanner } from "@/features/updates/UpdateBanner";
+import { remindersApi } from "@/features/reminders/api";
+import { useQuery } from "@/shared/hooks/useQuery";
 
 export function App() {
   const settings = useSettingsSync();
@@ -43,6 +45,19 @@ export function App() {
   const active = ROUTES.find((r) => r.id === route) ?? ROUTES[0]!;
   const Page = active.component;
   const pinned = settings?.alwaysOnTop ?? false;
+  const missed = useQuery(remindersApi.missed, ["reminders", "tasks", "routines"]);
+  const missedCount = missed.data?.length ?? 0;
+  // Re-check on tab switches and when the window regains focus, so the badge
+  // can never drift from what Daily shows.
+  const reloadMissed = missed.reload;
+  useEffect(() => {
+    void reloadMissed();
+  }, [route, reloadMissed]);
+  useEffect(() => {
+    const onFocus = () => void reloadMissed();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [reloadMissed]);
 
   return (
     <div className="h-full p-2">
@@ -92,6 +107,14 @@ export function App() {
                     )}
                   />
                   <Icon size={17} strokeWidth={on ? 2.2 : 1.9} />
+                  {r.id === "daily" && missedCount > 0 && (
+                    <span
+                      aria-label={`${missedCount} missed`}
+                      className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9.5px] font-bold leading-none text-white"
+                    >
+                      {missedCount > 9 ? "9+" : missedCount}
+                    </span>
+                  )}
                 </button>
               );
             })}

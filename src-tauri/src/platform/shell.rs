@@ -188,7 +188,8 @@ pub async fn mascot_overlay_action(
             let route = match alert.map(|a| a.source) {
                 Some(AlertSource::Routine) => "routines",
                 Some(AlertSource::Task) => "tasks",
-                _ => "daily",
+                Some(AlertSource::Reminder) => "events",
+                None => "daily",
             };
             navigate(&app, route);
         }
@@ -196,7 +197,11 @@ pub async fn mascot_overlay_action(
             validate::id(&a.source_id)?;
             match a.source {
                 AlertSource::Task => {
-                    let t = state.db.with(|c| tasks::repo::set_completed(c, &a.source_id, true))?;
+                    let t = state.db.with(|c| {
+                        let t = tasks::repo::set_completed(c, &a.source_id, true)?;
+                        reminders::missed::clear_source(c, AlertSource::Task, &a.source_id)?;
+                        Ok(t)
+                    })?;
                     data_changed(&app, Domain::Tasks);
                     overlay::celebrate(&app, "taskCompleted", &t.title);
                 }
@@ -204,13 +209,17 @@ pub async fn mascot_overlay_action(
                     let today = fmt_date(chrono::Local::now().date_naive());
                     let r = state.db.with(|c| {
                         routines::repo::set_completion(c, &a.source_id, &today, true)?;
+                        reminders::missed::clear_source(c, AlertSource::Routine, &a.source_id)?;
                         routines::repo::get(c, &a.source_id)
                     })?;
                     data_changed(&app, Domain::Routines);
                     overlay::celebrate(&app, "routineCompleted", &r.title);
                 }
                 AlertSource::Reminder => {
-                    state.db.with(|c| reminders::repo::set_dismissed(c, &a.source_id, true))?;
+                    state.db.with(|c| {
+                        reminders::repo::set_dismissed(c, &a.source_id, true)?;
+                        reminders::missed::clear_source(c, AlertSource::Reminder, &a.source_id)
+                    })?;
                     data_changed(&app, Domain::Reminders);
                 }
             }

@@ -1,21 +1,19 @@
 //! System tray (Windows notification area / macOS menu bar).
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::platform::{overlay, shell};
-use crate::state::AppState;
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let toggle = MenuItem::with_id(app, "toggle", "Show / Hide TickBit", true, None::<&str>)?;
     let add = MenuItem::with_id(app, "add-task", "Add Task…", true, None::<&str>)?;
     let wave = MenuItem::with_id(app, "mascot-wave", "Say hi to your mascot", true, None::<&str>)?;
-    let pause = MenuItem::with_id(app, "mascot-pause", "Pause mascot for 1 hour", true, None::<&str>)?;
     let studio = MenuItem::with_id(app, "studio", "Open Mascot Studio", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit TickBit", true, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&toggle, &add, &sep1, &wave, &pause, &studio, &sep2, &quit])?;
+    let menu = Menu::with_items(app, &[&toggle, &add, &sep1, &wave, &studio, &sep2, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("tickbit-tray")
         .tooltip("TickBit")
@@ -27,10 +25,6 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             "mascot-wave" => {
                 let a = overlay::Appearance::new("click", "Hi! I'm right here whenever you need me.".into(), None);
                 overlay::show_now(app, a);
-            }
-            "mascot-pause" => {
-                app.state::<AppState>().overlay.pause_for(60);
-                overlay::hide(app);
             }
             "studio" => {
                 let app = app.clone();

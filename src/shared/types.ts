@@ -128,13 +128,28 @@ export interface Alert {
   title: string;
   body: string;
   mascotEvent: string;
+  dueAt?: string;
+  subject?: string;
+}
+
+export interface MissedAlert {
+  key: string;
+  source: AlertSource;
+  sourceId: string;
+  /** The task/routine/event name. */
+  title: string;
+  body: string;
+  dueAt: string;
+  missedAt: string;
+  reason: string;
 }
 
 export interface DailyOverview {
   date: string;
   tasks: Task[];
   routines: RoutineView[];
-  upcoming: Reminder[];
+  events: Reminder[];
+  missed: MissedAlert[];
   week: DayProgress[];
 }
 
@@ -152,10 +167,8 @@ export interface MascotSettings {
   quietStart: string;
   quietEnd: string;
   scheduled: {
+    /** Appear for routines, timed tasks, events and reminders. */
     enabled: boolean;
-    routines: boolean;
-    tasks: boolean;
-    events: boolean;
     celebrateCompletions: boolean;
   };
   random: {
@@ -173,6 +186,8 @@ export interface MascotSettings {
     volume: number;
     randomVisits: boolean;
     clicks: boolean;
+    /** Sound id per moment; "none" = silent. */
+    picks: Record<string, string>;
   };
 }
 
@@ -185,7 +200,6 @@ export interface AppSettings {
   launchAtStartup: boolean;
   startMinimized: boolean;
   globalShortcut: string;
-  notificationsEnabled: boolean;
   defaultEventOffsets: number[];
   snoozeMinutes: number;
   mascot: MascotSettings;

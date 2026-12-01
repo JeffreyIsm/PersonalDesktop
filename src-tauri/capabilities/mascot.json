@@ -13,7 +13,7 @@
     "allow-mascot-overlay-resize",
     "allow-mascot-overlay-hit-regions",
     "allow-mascot-overlay-dismissed",
-    "allow-mascot-overlay-action",
-    "allow-mascot-pause"
+    "allow-mascot-overlay-missed",
+    "allow-mascot-overlay-action"
   ]
 }

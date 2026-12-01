@@ -15,6 +15,5 @@ export const mascotsApi = {
     call<void>("mascot_preview", { event, message: message ?? null, mascotId: mascotId ?? null, durationMs: durationMs ?? null }),
   hide: () => call<void>("mascot_hide"),
   restoreSamples: () => call<number>("mascots_restore_samples"),
-  pause: (minutes: number) => call<void>("mascot_pause", { minutes }),
   openStudio: (mascotId?: string) => call<void>("open_studio", { mascotId: mascotId ?? null }),
 };

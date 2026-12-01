@@ -17,7 +17,6 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use crate::core::events::UPDATE_STATUS;
 use crate::core::time::now_utc_string;
 use crate::error::{invalid, AppError, AppResult};
-use crate::features::settings;
 use crate::state::AppState;
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Default)]
@@ -160,15 +159,12 @@ async fn run_check(app: &AppHandle) -> AppResult<()> {
 }
 
 fn notify_ready(app: &AppHandle, version: &str) {
-    let enabled = app.state::<AppState>().db.with(settings::repo::load).map(|s| s.notifications_enabled).unwrap_or(true);
-    if enabled {
-        let _ = app
-            .notification()
-            .builder()
-            .title(format!("TickBit {version} is ready"))
-            .body("Open TickBit and click Restart to update. It only takes a few seconds.")
-            .show();
-    }
+    let _ = app
+        .notification()
+        .builder()
+        .title(format!("TickBit {version} is ready"))
+        .body("Open TickBit and click Restart to update. It only takes a few seconds.")
+        .show();
 }
 
 /// Installs the downloaded update and relaunches. On Windows the installer

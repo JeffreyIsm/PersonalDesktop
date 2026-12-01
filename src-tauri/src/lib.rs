@@ -142,6 +142,8 @@ pub fn run() {
             reminders::commands::reminder_set_dismissed,
             reminders::commands::alert_snooze,
             reminders::commands::alert_dismiss,
+            reminders::commands::missed_list,
+            reminders::commands::missed_dismiss,
             // daily
             daily::daily_overview,
             // mascots
@@ -161,7 +163,7 @@ pub fn run() {
             overlay::mascot_overlay_resize,
             overlay::mascot_overlay_hit_regions,
             overlay::mascot_overlay_dismissed,
-            overlay::mascot_pause,
+            overlay::mascot_overlay_missed,
             overlay::mascot_hide,
             shell::mascot_overlay_action,
             // settings & shell
