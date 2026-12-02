@@ -47,6 +47,14 @@ function ProgressRing({ value, size = 46 }: { value: number; size?: number }) {
   );
 }
 
+function ViewAll({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="text-[11.5px] font-medium text-faint transition-colors hover:text-fg">
+      {label}
+    </button>
+  );
+}
+
 export default function DailyPage() {
   const { data, setData } = useQuery(() => call<DailyOverview>("daily_overview"), ["tasks", "routines", "reminders"]);
   const lists = useQuery(tasksApi.lists, ["tasks"]);
@@ -123,7 +131,7 @@ export default function DailyPage() {
         </>
       )}
 
-      <SectionLabel>Routines</SectionLabel>
+      <SectionLabel right={<ViewAll onClick={() => setRoute("routines")} label="All routines →" />}>Routines</SectionLabel>
       {routines.length === 0 ? (
         <p className="px-1 text-[12.5px] text-faint">Nothing scheduled today.</p>
       ) : (
@@ -136,7 +144,7 @@ export default function DailyPage() {
         </div>
       )}
 
-      <SectionLabel>Tasks</SectionLabel>
+      <SectionLabel right={<ViewAll onClick={() => setRoute("tasks")} label="All tasks →" />}>Tasks</SectionLabel>
       {tasks.length === 0 ? (
         <p className="px-1 text-[12.5px] text-faint">No tasks due. Enjoy the calm.</p>
       ) : (
@@ -158,9 +166,7 @@ export default function DailyPage() {
 
       <SectionLabel
         right={
-          <button onClick={() => setRoute("calendar")} className="text-[11.5px] font-medium text-faint transition-colors hover:text-fg">
-            Coming up →
-          </button>
+          <ViewAll onClick={() => setRoute("calendar")} label="Coming up →" />
         }
       >
         Events

@@ -1,5 +1,6 @@
-import { Suspense, useEffect } from "react";
-import { Pin, PinOff } from "lucide-react";
+import { Suspense, useEffect, useState } from "react";
+import { CircleHelp, Pin, PinOff } from "lucide-react";
+import { Tour } from "@/features/onboarding/Tour";
 import { ROUTES } from "./routes";
 import { useUi } from "./uiStore";
 import { call } from "@/shared/api/ipc";
@@ -47,6 +48,8 @@ export function App() {
   const pinned = settings?.alwaysOnTop ?? false;
   const missed = useQuery(remindersApi.missed, ["reminders", "tasks", "routines"]);
   const missedCount = missed.data?.length ?? 0;
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourRoute, setTourRoute] = useState<string | null>(null);
   // Re-check on tab switches and when the window regains focus, so the badge
   // can never drift from what Daily shows.
   const reloadMissed = missed.reload;
@@ -62,7 +65,7 @@ export function App() {
   return (
     <div className="h-full p-2">
       <ResizeHandles />
-      <div className="window-glass flex h-full flex-col overflow-hidden">
+      <div className="window-glass relative flex h-full flex-col overflow-hidden">
         <Titlebar
           onClose={() => void call("main_close")}
           left={
@@ -86,8 +89,23 @@ export function App() {
           <nav className="flex w-[52px] shrink-0 flex-col items-center gap-1 pb-3 pt-1">
             {ROUTES.map((r, i) => {
               const Icon = r.icon;
+              const help = r.id === "settings" && (
+                <button
+                  key="help"
+                  title="Take the tour"
+                  aria-label="Take the tour"
+                  onClick={() => setTourOpen(true)}
+                  className={cn(
+                    "mt-auto flex size-9 items-center justify-center rounded-xl transition-colors duration-150",
+                    tourOpen ? "bg-surface-3 text-fg" : "text-faint hover:bg-surface-2 hover:text-fg",
+                  )}
+                >
+                  <CircleHelp size={17} strokeWidth={1.9} />
+                </button>
+              );
               const on = r.id === active.id;
-              return (
+              return [
+                help,
                 <button
                   key={r.id}
                   title={`${r.label}  (Ctrl+${i + 1})`}
@@ -97,7 +115,7 @@ export function App() {
                   className={cn(
                     "group relative flex size-9 items-center justify-center rounded-xl transition-colors duration-150",
                     on ? "bg-surface-3 text-fg" : "text-faint hover:bg-surface-2 hover:text-fg",
-                    r.id === "settings" && "mt-auto",
+                    tourRoute === r.id && "ring-2 ring-accent/70",
                   )}
                 >
                   <span
@@ -115,8 +133,8 @@ export function App() {
                       {missedCount > 9 ? "9+" : missedCount}
                     </span>
                   )}
-                </button>
-              );
+                </button>,
+              ];
             })}
           </nav>
           <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-4 pl-1 pr-3">
@@ -128,6 +146,7 @@ export function App() {
             </Suspense>
           </main>
         </div>
+        {tourOpen && <Tour shortcut={settings?.globalShortcut ?? ""} onClose={() => setTourOpen(false)} onStep={setTourRoute} />}
       </div>
       <Toaster />
     </div>
