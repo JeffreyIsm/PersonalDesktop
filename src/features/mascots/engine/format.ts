@@ -1,9 +1,10 @@
+import { UserError } from "@/shared/api/ipc";
 /**
  * The `tickbit.mascot` asset format (v1). See docs/MASCOT_FORMAT.md.
  *
  * Artwork is pure data: a palette, layers, animations made of frames, and
  * frames made of per-layer "cels" (RLE-encoded palette indices). Events map
- * app moments (task completed, reminder…) to animations, so the set of
+ * app moments (task completed, reminderâ€¦) to animations, so the set of
  * expressions is never hardcoded.
  */
 export const MASCOT_FORMAT = "tickbit.mascot";
@@ -22,7 +23,7 @@ export interface FrameDef {
   id: string;
   /** Milliseconds this frame stays on screen at speed 1. */
   duration: number;
-  /** layerId → RLE-encoded palette indices (`""` = fully transparent). */
+  /** layerId â†’ RLE-encoded palette indices (`""` = fully transparent). */
   cels: Record<string, string>;
 }
 
@@ -48,16 +49,16 @@ export interface MascotProject {
   height: number;
   /** Index 0 is always transparent. */
   palette: string[];
-  /** Bottom → top. */
+  /** Bottom â†’ top. */
   layers: LayerDef[];
   animations: AnimationDef[];
-  /** Event key → animation id. */
+  /** Event key â†’ animation id. */
   events: Record<string, string>;
   /** Optional per-mascot voice lines keyed by event. */
   messages: Record<string, string[]>;
   createdAt?: string;
   updatedAt?: string;
-  /** Reserved for future additions (accessories, outfits, sounds…). */
+  /** Reserved for future additions (accessories, outfits, soundsâ€¦). */
   extensions?: Record<string, unknown>;
 }
 
@@ -117,9 +118,9 @@ export function resolveAnimation(project: { animations: { id: string }[]; events
 export function migrateProject(raw: unknown): MascotProject {
   const p = { ...(raw as Partial<MascotProject>) };
   if (LEGACY_MASCOT_FORMATS.includes(p.format as string)) p.format = MASCOT_FORMAT;
-  if (!p || p.format !== MASCOT_FORMAT) throw new Error("Not a TickBit mascot file");
+  if (!p || p.format !== MASCOT_FORMAT) throw new UserError("This isn't a TickBit mascot file.");
   if (!p.formatVersion || p.formatVersion > MASCOT_FORMAT_VERSION) {
-    throw new Error(`Unsupported mascot format version ${p.formatVersion}`);
+    throw new UserError("This mascot was made with a newer version of TickBit. Update TickBit to open it.");
   }
   return {
     description: "",

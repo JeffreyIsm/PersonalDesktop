@@ -1,3 +1,4 @@
+import { UserError } from "@/shared/api/ipc";
 /**
  * `rle1` cel encoding: comma-separated tokens, each `index` or `index*count`.
  * Mirrors `decode_rle` in src-tauri/src/features/mascots/format.rs.
@@ -31,7 +32,7 @@ export function decodeRle(data: string, length: number): Uint8Array {
     const star = token.indexOf("*");
     const value = Number(star === -1 ? token : token.slice(0, star));
     const count = star === -1 ? 1 : Number(token.slice(star + 1));
-    if (!Number.isFinite(value) || !Number.isFinite(count)) throw new Error("Corrupt cel data");
+    if (!Number.isFinite(value) || !Number.isFinite(count)) throw new UserError("This mascot file is damaged and can't be opened.");
     out.fill(value, pos, Math.min(length, pos + count));
     pos += count;
   }

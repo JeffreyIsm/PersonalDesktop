@@ -1,3 +1,4 @@
+import { UserError } from "@/shared/api/ipc";
 /**
  * Turns a "mascot pack" (PNG frames + optional tickbit.json, as a zip or a
  * folder) into a regular TickBit mascot project. The pack format is described
@@ -5,7 +6,7 @@
  * from different AIs (or hand-made ones) still work:
  *  - frames as `anim/1.png` or `anim_1.png` / `anim-1.png`, any folder depth
  *  - any image size (scaled to the canvas with nearest-neighbour, aspect kept)
- *  - any number of colours (quantized to a ≤255-colour palette)
+ *  - any number of colours (quantized to a â‰¤255-colour palette)
  * The Rust backend validates the final project again before saving.
  */
 import { unzipSync } from "fflate";
@@ -38,7 +39,7 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
 // ---------------------------------------------------------------- pure parts
 
-/** `idle/2.png`, `pack/idle_2.png`, `Happy-10.PNG` → { anim, index } */
+/** `idle/2.png`, `pack/idle_2.png`, `Happy-10.PNG` â†’ { anim, index } */
 export function parseFramePath(path: string): { anim: string; index: number } | null {
   const parts = path.replace(/\\/g, "/").split("/").filter(Boolean);
   const file = parts.at(-1)?.toLowerCase() ?? "";
@@ -149,7 +150,7 @@ export function buildPalette(frames: Uint8ClampedArray[]): { palette: string[]; 
       return { palette, indexed };
     }
   }
-  throw new Error("Couldn't reduce the image colours to a palette");
+  throw new UserError("Those images have too many colours for a pixel-art mascot. Ask the AI for a simpler palette and try again.");
 }
 
 const DEFAULT_EVENTS: Record<string, string> = {
@@ -176,7 +177,7 @@ export function filesFromZip(bytes: Uint8Array): PackFile[] {
   return Object.entries(entries).map(([path, data]) => ({ path, bytes: data }));
 }
 
-/** Decodes a PNG and draws it into a size×size canvas, crisp and centered. */
+/** Decodes a PNG and draws it into a sizeÃ—size canvas, crisp and centered. */
 async function rasterize(bytes: Uint8Array, size: number): Promise<Uint8ClampedArray> {
   const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: "image/png" }));
   const canvas = new OffscreenCanvas(size, size);
@@ -204,7 +205,7 @@ export async function buildMascotFromPack(files: PackFile[]): Promise<ImportResu
   if (!manifestFile) warnings.push("No tickbit.json found, so default speeds and names were used.");
 
   const groups = groupFrames(files);
-  if (groups.size === 0) throw new Error("No PNG frames found. Expected files like idle/1.png or idle_1.png.");
+  if (groups.size === 0) throw new UserError("No mascot frames found. The zip should contain PNG images named like idle_1.png, idle_2.png.");
 
   // Known animations first (in the usual order), then any extras alphabetically.
   const known = PACK_ANIMATIONS.map((a) => a.id).filter((id) => groups.has(id));

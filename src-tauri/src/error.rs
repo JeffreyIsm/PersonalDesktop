@@ -32,13 +32,31 @@ impl AppError {
             AppError::Other(_) => "other",
         }
     }
+
+    /// What the user sees. Validation messages are written for users already;
+    /// everything else gets a plain explanation (the details go to the log).
+    pub fn user_message(&self) -> String {
+        match self {
+            AppError::Validation(m) => m.clone(),
+            AppError::NotFound(what) => format!("That {what} doesn't exist anymore. It may have been deleted."),
+            AppError::Db(_) => "TickBit couldn't save or load your data. Please try again.".into(),
+            AppError::Io(_) => {
+                "TickBit couldn't read or write a file. Make sure it isn't open in another app, then try again.".into()
+            }
+            AppError::Json(_) => "That data couldn't be read. The file may be damaged or not made for TickBit.".into(),
+            AppError::Tauri(_) | AppError::Other(_) => "Something went wrong. Please try again.".into(),
+        }
+    }
 }
 
 impl Serialize for AppError {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut s = serializer.serialize_struct("AppError", 2)?;
         s.serialize_field("kind", self.kind())?;
-        s.serialize_field("message", &self.to_string())?;
+        if !matches!(self, AppError::Validation(_)) {
+            log::warn!("command failed: {self}");
+        }
+        s.serialize_field("message", &self.user_message())?;
         s.end()
     }
 }

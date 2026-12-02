@@ -1,3 +1,4 @@
+import { UserError } from "@/shared/api/ipc";
 /**
  * Reads what the user dropped or picked (a .zip, a folder, or loose PNGs and a
  * tickbit.json) into a flat list of files with their relative paths.
@@ -36,7 +37,7 @@ async function fromEntry(entry: FileSystemEntry, prefix = ""): Promise<PackFile[
 
 function checkTotal(files: PackFile[]): PackFile[] {
   const total = files.reduce((n, f) => n + f.bytes.length, 0);
-  if (total > MAX_TOTAL_BYTES) throw new Error("That's too large to be a mascot pack (over 64 MB).");
+  if (total > MAX_TOTAL_BYTES) throw new UserError("That's too large to be a mascot pack (over 64 MB).");
   return files;
 }
 

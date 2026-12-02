@@ -95,7 +95,7 @@ pub async fn check(app: &AppHandle) -> AppResult<UpdateInfo> {
         log::info!("update check failed: {e}");
         set(app, |i| {
             i.status = UpdateStatus::Error;
-            i.error = Some(e.to_string());
+            i.error = Some("Couldn't reach the update server. Check your internet connection.".into());
             i.last_checked = Some(now_utc_string());
         });
     }

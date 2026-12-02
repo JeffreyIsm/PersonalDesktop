@@ -49,6 +49,7 @@
     "allow-mascot-delete",
     "allow-mascot-export",
     "allow-mascot-import",
+    "allow-mascot-save",
     "allow-mascot-preview",
     "allow-mascots-restore-samples",
     "allow-mascot-hide",
