@@ -28,6 +28,14 @@ pub fn local_at(date: NaiveDate, time: NaiveTime) -> Option<DateTime<Local>> {
     Local.from_local_datetime(&NaiveDateTime::new(date, time)).earliest()
 }
 
+/// The instant local `day` begins, as an RFC 3339 UTC string (for range queries).
+pub fn utc_day_start(day: NaiveDate) -> String {
+    local_at(day, NaiveTime::MIN)
+        .map(|t| t.with_timezone(&Utc))
+        .unwrap_or_else(|| day.and_time(NaiveTime::MIN).and_utc())
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
 /// True if `t` falls inside [start, end), where the range may wrap past midnight.
 pub fn in_time_range(t: NaiveTime, start: NaiveTime, end: NaiveTime) -> bool {
     if start == end {

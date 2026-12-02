@@ -41,6 +41,7 @@
     "allow-missed-list",
     "allow-missed-dismiss",
     "allow-daily-overview",
+    "allow-calendar-range",
     "allow-mascots-list",
     "allow-mascot-get",
     "allow-mascot-get-active",

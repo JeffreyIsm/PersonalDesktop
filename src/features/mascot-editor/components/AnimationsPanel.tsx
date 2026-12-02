@@ -41,7 +41,7 @@ export function AnimationsPanel() {
               key={a.id}
               onClick={() => set({ animId: a.id, frameIndex: 0 })}
               onDoubleClick={() => setRenaming(a.id)}
-              className={cn("group mb-0.5 flex items-center gap-2 rounded-lg px-2 py-1.5", on ? "bg-surface-3" : "hover:bg-surface-2")}
+              className={cn("group mb-0.5 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5", on ? "bg-surface-3" : "hover:bg-surface-2")}
             >
               {a.loop ? <Repeat size={12} className="shrink-0 text-faint" /> : <Repeat1 size={12} className="shrink-0 text-faint" />}
               <div className="min-w-0 flex-1">

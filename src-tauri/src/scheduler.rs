@@ -7,10 +7,10 @@ use chrono::{Local, Utc};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::core::events::{data_changed, Domain, ALERT_FIRED, DAY_CHANGED};
-use crate::core::time::{fmt_date, in_time_range, local_at, parse_time, parse_utc};
+use crate::core::time::{fmt_date, in_time_range, parse_time, parse_utc, utc_day_start};
 use crate::error::AppResult;
 use crate::features::reminders::{alerts, commands as reminders_commands, missed, model::Alert, repo as reminders_repo};
-use crate::features::{routines, settings, tasks};
+use crate::features::{history, routines, settings, tasks};
 use crate::platform::overlay::{self, Appearance, AppearanceKind};
 use crate::state::AppState;
 
@@ -25,13 +25,13 @@ pub fn start(app: AppHandle) {
         .spawn(move || {
             std::thread::sleep(Duration::from_secs(4));
             let mut last_day = Local::now().date_naive();
-            clear_stale_missed(&app);
+            close_finished_days(&app);
             let mut ticks: u64 = 0;
             loop {
                 let today = Local::now().date_naive();
                 if today != last_day {
                     last_day = today;
-                    clear_stale_missed(&app);
+                    close_finished_days(&app);
                     let _ = app.emit(DAY_CHANGED, fmt_date(today));
                     data_changed(&app, Domain::Routines);
                     data_changed(&app, Domain::Tasks);
@@ -82,6 +82,10 @@ fn tick(app: &AppHandle) -> AppResult<()> {
                 }
             }
         }
+        if missed_any {
+            // Some may belong to days already written to history.
+            history::absorb_missed(c)?;
+        }
         settings::repo::set_value(c, LAST_TICK_KEY, &now_s)?;
         Ok((out, missed_any))
     })?;
@@ -108,13 +112,16 @@ fn deliver(app: &AppHandle, alert: &Alert) {
     }
 }
 
-/// Routine and event entries from earlier days are no longer actionable.
-fn clear_stale_missed(app: &AppHandle) {
+/// Writes finished days to history, then clears routine and event missed
+/// entries from earlier days (they're kept in history, but no longer actionable).
+fn close_finished_days(app: &AppHandle) {
     let today = Local::now().date_naive();
-    let Some(start) = local_at(today, chrono::NaiveTime::MIN) else { return };
-    let start = start.with_timezone(&Utc).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-    if let Err(e) = app.state::<AppState>().db.with(|c| missed::clear_stale(c, &start)) {
-        log::warn!("could not clear old missed reminders: {e}");
+    let result = app.state::<AppState>().db.tx(|c| {
+        history::close_days(c, today)?;
+        missed::clear_stale(c, &utc_day_start(today))
+    });
+    if let Err(e) = result {
+        log::warn!("could not close finished days: {e}");
     }
     data_changed(app, Domain::Reminders);
 }

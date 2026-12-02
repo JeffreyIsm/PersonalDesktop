@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { call, errorMessage } from "@/shared/api/ipc";
 import { useQuery } from "@/shared/hooks/useQuery";
 import { SectionLabel } from "@/shared/ui/primitives";
+import { useUi } from "@/app/uiStore";
 import { toast } from "@/shared/ui/toast";
 import { cn } from "@/shared/lib/cn";
 import { parseISODate, todayISO } from "@/shared/lib/dates";
@@ -59,6 +60,8 @@ export default function DailyPage() {
   const total = tasks.length + routines.length;
   const done = tasks.filter((t) => t.completedAt).length + routines.filter((r) => r.completedToday).length;
   const today = todayISO();
+  const setRoute = useUi((s) => s.setRoute);
+  const openCalendar = useUi((s) => s.openCalendar);
 
   const toggleTask = async (t: Task, v: boolean) => {
     setData((d) => d && { ...d, tasks: d.tasks.map((x) => (x.id === t.id ? { ...x, completedAt: v ? new Date().toISOString() : null } : x)) });
@@ -92,14 +95,20 @@ export default function DailyPage() {
             const v = d.total ? d.done / d.total : 0;
             const isToday = d.date === today;
             return (
-              <div key={d.date} className="flex flex-1 flex-col items-center gap-1" title={`${d.date}: ${d.done}/${d.total}`}>
-                <div className="flex h-7 w-full items-end overflow-hidden rounded-md bg-surface">
+              <button
+                key={d.date}
+                onClick={() => openCalendar(d.date)}
+                aria-label={`${parseISODate(d.date).toLocaleDateString(undefined, { weekday: "long" })}: ${d.done} of ${d.total} routines done. Open in Calendar`}
+                title={`${d.done}/${d.total} done · open in Calendar`}
+                className="group flex flex-1 flex-col items-center gap-1"
+              >
+                <div className="flex h-7 w-full items-end overflow-hidden rounded-md bg-surface transition-colors group-hover:bg-surface-3">
                   <div className={cn("w-full rounded-md transition-[height] duration-500", isToday ? "bg-accent" : "bg-accent/45")} style={{ height: `${Math.max(v * 100, d.total ? 8 : 0)}%` }} />
                 </div>
                 <span className={cn("text-[10px] font-medium", isToday ? "text-fg" : "text-faint")}>
                   {parseISODate(d.date).toLocaleDateString(undefined, { weekday: "narrow" })}
                 </span>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -147,9 +156,17 @@ export default function DailyPage() {
         </div>
       )}
 
-      <SectionLabel>Events</SectionLabel>
+      <SectionLabel
+        right={
+          <button onClick={() => setRoute("calendar")} className="text-[11.5px] font-medium text-faint transition-colors hover:text-fg">
+            Coming up →
+          </button>
+        }
+      >
+        Events
+      </SectionLabel>
       {(data?.events.length ?? 0) === 0 ? (
-        <p className="px-1 text-[12.5px] text-faint">No events today or tomorrow.</p>
+        <p className="px-1 text-[12.5px] text-faint">No events today.</p>
       ) : (
         <EventList items={data!.events} onOpen={(r) => setReminder({ open: true, reminder: r })} />
       )}

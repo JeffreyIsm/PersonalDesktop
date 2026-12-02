@@ -17,7 +17,7 @@ use std::fs;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 
-use crate::features::{daily, mascots, reminders, routines, settings, tasks};
+use crate::features::{calendar, daily, mascots, reminders, routines, settings, tasks};
 use crate::platform::{autostart, overlay, shell, shortcuts, tray};
 use crate::state::{AppPaths, AppState};
 
@@ -27,7 +27,16 @@ pub fn run() {
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
-                .level_for("tickbit_lib", log::LevelFilter::Debug)
+                // Detailed logs (incl. cursor hit-testing) only in dev builds and
+                // the desktop smoke test; installed copies log Info and above.
+                .level_for(
+                    "tickbit_lib",
+                    if cfg!(debug_assertions) || std::env::args().any(|a| a == "--smoke-test") {
+                        log::LevelFilter::Debug
+                    } else {
+                        log::LevelFilter::Info
+                    },
+                )
                 .max_file_size(2_000_000)
                 .build(),
         )
@@ -146,6 +155,7 @@ pub fn run() {
             reminders::commands::missed_dismiss,
             // daily
             daily::daily_overview,
+            calendar::calendar_range,
             // mascots
             mascots::commands::mascots_list,
             mascots::commands::mascot_get,

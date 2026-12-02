@@ -133,7 +133,7 @@ function DrawTab() {
             <div
               key={l.id}
               onClick={() => set({ layerId: l.id })}
-              className={cn("group flex items-center gap-1 rounded-lg px-1.5 py-1", l.id === layerId ? "bg-surface-3" : "hover:bg-surface-2")}
+              className={cn("group flex cursor-pointer items-center gap-1 rounded-lg px-1.5 py-1", l.id === layerId ? "bg-surface-3" : "hover:bg-surface-2")}
             >
               <IconButton label={l.visible ? "Hide layer" : "Show layer"} size="sm" onClick={(e) => { e.stopPropagation(); apply(ops.updateLayer(l.id, { visible: !l.visible })); }}>
                 {l.visible ? <Eye size={12} /> : <EyeOff size={12} />}

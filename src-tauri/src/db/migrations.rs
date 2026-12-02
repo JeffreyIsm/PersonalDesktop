@@ -17,6 +17,7 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "events_and_missed",
         sql: include_str!("../../migrations/0002_events_and_missed.sql"),
     },
+    Migration { version: 3, name: "day_log", sql: include_str!("../../migrations/0003_day_log.sql") },
 ];
 
 pub fn current_version(conn: &Connection) -> AppResult<i64> {

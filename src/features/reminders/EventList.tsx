@@ -13,7 +13,7 @@ export function EventList({ items, onOpen }: { items: Reminder[]; onOpen: (r: Re
       {items.map((r) => {
         const past = new Date(r.startsAt).getTime() < Date.now();
         return (
-          <div key={r.id} onClick={() => onOpen(r)} className="group flex items-center gap-2.5 rounded-xl px-2.5 py-2 hover:bg-surface-2">
+          <div key={r.id} onClick={() => onOpen(r)} className="group flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 hover:bg-surface-2">
             <CalendarClock size={15} className={cn("shrink-0", past ? "text-faint" : "text-accent")} />
             <div className="min-w-0 flex-1">
               <p className={cn("truncate text-[13.5px]", past && "text-muted")}>{r.title}</p>

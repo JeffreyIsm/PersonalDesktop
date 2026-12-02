@@ -25,7 +25,7 @@ export function App() {
     if (document.visibilityState === "visible") toast.info(a.body);
   });
 
-  // Ctrl/Cmd + 1..5 switches pages, Ctrl/Cmd + N adds a task.
+  // Ctrl/Cmd + 1..N switches pages, Ctrl/Cmd + N adds a task.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

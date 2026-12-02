@@ -30,6 +30,7 @@ const COMMANDS: &[&str] = &[
     "missed_list",
     "missed_dismiss",
     "daily_overview",
+    "calendar_range",
     "mascots_list",
     "mascot_get",
     "mascot_get_active",

@@ -153,6 +153,38 @@ export interface DailyOverview {
   week: DayProgress[];
 }
 
+/** One scheduled day of a routine (Calendar view). */
+export interface RoutineOccurrence {
+  routineId: string;
+  title: string;
+  icon: string;
+  color: string;
+  date: string;
+  time: string | null;
+  completed: boolean;
+  /** Why its reminder was missed, when known. */
+  reason: string | null;
+}
+
+/** A task or event reminder that was missed on a given day. */
+export interface CalendarMissed {
+  date: string;
+  source: AlertSource;
+  sourceId: string;
+  title: string;
+  time: string | null;
+  reason: string | null;
+}
+
+export interface CalendarRange {
+  from: string;
+  to: string;
+  tasks: Task[];
+  events: Reminder[];
+  routines: RoutineOccurrence[];
+  missed: CalendarMissed[];
+}
+
 export interface MascotSettings {
   enabled: boolean;
   activeMascotId: string | null;

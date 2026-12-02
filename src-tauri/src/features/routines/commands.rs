@@ -5,6 +5,7 @@ use super::model::{HistoryDay, Routine, RoutineInput, RoutineView};
 use super::repo;
 use crate::core::events::{data_changed, Domain};
 use crate::core::validate;
+use crate::features::history;
 use crate::features::reminders::{missed, model::AlertSource};
 use crate::error::{invalid, AppResult};
 use crate::platform::overlay;
@@ -77,13 +78,15 @@ pub fn routine_set_completed(
     validate::date(&date)?;
     let routine = state.db.with(|c| {
         repo::set_completion(c, &id, &date, completed)?;
+        history::sync_routine(c, &id, &date, completed)?;
         if completed {
             missed::clear_source(c, AlertSource::Routine, &id)?;
         }
         repo::get(c, &id)
     })?;
     data_changed(&app, Domain::Routines);
-    if completed {
+    // Ticking off a past day from the calendar is bookkeeping, not a win to celebrate.
+    if completed && date == crate::core::time::fmt_date(today()) {
         overlay::celebrate(&app, "routineCompleted", &routine.title);
     }
     Ok(())

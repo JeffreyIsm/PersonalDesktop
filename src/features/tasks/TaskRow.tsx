@@ -34,7 +34,7 @@ export function TaskRow({
     <div
       onClick={onOpen}
       className={cn(
-        "group flex items-start gap-2.5 rounded-xl border border-transparent px-2.5 py-2 transition-[background-color,border-color,box-shadow] duration-150",
+        "group flex cursor-pointer items-start gap-2.5 rounded-xl border border-transparent px-2.5 py-2 transition-[background-color,border-color,box-shadow] duration-150",
         "hover:bg-surface-2",
         dragging && "border-line-strong bg-popover shadow-lg",
       )}

@@ -135,7 +135,8 @@ pub fn completions_since(conn: &Connection, from: NaiveDate) -> AppResult<HashMa
     Ok(out)
 }
 
-fn created_date(r: &Routine) -> NaiveDate {
+/// The local date a routine was created (it never occurs before that).
+pub(crate) fn created_date(r: &Routine) -> NaiveDate {
     parse_utc(&r.created_at)
         .map(|d| d.with_timezone(&chrono::Local).date_naive())
         .unwrap_or(NaiveDate::MIN)

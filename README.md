@@ -9,6 +9,8 @@ Built with **Tauri 2 · React 19 · TypeScript (strict) · Vite · Tailwind CSS 
 - **Daily view** combining today's routines, due/overdue tasks, upcoming events, and a 7-day progress strip.
 - **Tasks**: multiple lists (Personal, Work, University by default), priorities, due date/time with reminders, checklists with progress, drag-to-reorder, collapsible completed section.
 - **Routines**: daily, weekly, selected weekdays, every-N-days, monthly schedules; reminder times; enable/disable; per-day completion history, streaks, 30-day completion rate; automatically "reset" each scheduled day.
+- **Calendar** tab: month view of tasks, events and routines, with filters to show any combination; tick things off for a chosen day.
+- **History**: every finished day is saved (routines done or missed, missed reminders and why). Past days in the Calendar show exactly what happened, even after a routine is edited or deleted. Click a day bar on Daily to open it.
 - **Events** tab for meetings, classes and appointments, each with one or more alerts ("Meeting in 5 minutes"), snooze, dismiss. (One-off to-dos are tasks with a due time.)
 - **Missed reminders**: if the mascot leaves without a response, couldn't appear (off, quiet hours, fullscreen app), or TickBit wasn't running, the reminder shows in red on Daily (with a badge) until you complete or clear it.
 - **Desktop mascot**: a transparent, frameless, always-on-top, non-focus-stealing window that appears for due routines/tasks/events, celebrates completions, and occasionally drops by with encouragement. Click it, double-click to open TickBit, right-click to dismiss. Speech-bubble buttons: Done / Snooze / Open. Transparent areas are click-through.

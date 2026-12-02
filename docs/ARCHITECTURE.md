@@ -26,7 +26,9 @@ TickBit is a **modular monolith**: one process, one database, but code organized
 | `features/mascots/engine/` | Framework-free mascot engine: format types, RLE codec, decode/encode, compositing, animation timing. Used by the gallery, overlay and studio. |
 | `features/mascot-editor/` | The Studio: immutable editor store with undo/redo, pure pixel tools, panels. |
 | `shared/` | Reusable UI primitives, IPC/event helpers, date utils, DTO types. No feature imports. |
-| `features/{notes,calendar,ai,automation}/` | Reserved for future modules (README only). |
+| `features/history/` | Day history: at midnight (or on next start) each finished day's routines (done/missed) and missed reminders (with reason) are written to `day_log`. Past days are read from it, so editing or deleting a routine never rewrites the past. ~0.5 MB/year. |
+| `features/calendar/` | Month view over tasks, events and routine occurrences (`calendar_range` read model, max 62 days per request). |
+| `features/{notes,ai,automation}/` | Reserved for future modules (README only). |
 
 Rules of thumb:
 - Features may import from `shared/` and from another feature's **public** pieces (its `api.ts`, components meant for reuse). `shared/` never imports features.

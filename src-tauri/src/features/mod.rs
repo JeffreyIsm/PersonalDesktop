@@ -3,7 +3,9 @@
 //!
 //! Future modules (notes, calendar, ai, automation) slot in here alongside the
 //! existing ones; see docs/ARCHITECTURE.md.
+pub mod calendar;
 pub mod daily;
+pub mod history;
 pub mod mascots;
 pub mod reminders;
 pub mod routines;

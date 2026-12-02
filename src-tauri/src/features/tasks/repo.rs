@@ -112,6 +112,15 @@ pub fn tasks_due_by(conn: &Connection, date: &str) -> AppResult<Vec<Task>> {
     Ok(rows)
 }
 
+/// Tasks (open or completed) due between `from` and `to` inclusive (YYYY-MM-DD).
+pub fn tasks_due_between(conn: &Connection, from: &str, to: &str) -> AppResult<Vec<Task>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {TASK_COLS} FROM tasks WHERE due_date >= ?1 AND due_date <= ?2          ORDER BY due_date, COALESCE(due_time, '99:99'), priority DESC"
+    ))?;
+    let rows = stmt.query_map([from, to], map_task)?.collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
 pub fn get_task(conn: &Connection, id: &str) -> AppResult<Task> {
     conn.query_row(&format!("SELECT {TASK_COLS} FROM tasks WHERE id = ?1"), [id], map_task)
         .optional()?

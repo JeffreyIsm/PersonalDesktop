@@ -26,7 +26,7 @@ export function RoutineCard({
     <div
       onClick={onOpen}
       className={cn(
-        "group flex items-center gap-3 rounded-xl border px-2.5 py-2 transition-[background-color,border-color,opacity] duration-150",
+        "group flex cursor-pointer items-center gap-3 rounded-xl border px-2.5 py-2 transition-[background-color,border-color,opacity] duration-150",
         r.completedToday ? "border-transparent bg-surface" : "border-line bg-surface hover:bg-surface-2",
         !r.enabled && "opacity-50",
         dragging && "border-line-strong bg-popover shadow-lg",
@@ -39,7 +39,7 @@ export function RoutineCard({
             handle(e);
           }}
           onClick={(e) => e.stopPropagation()}
-          className="-ml-1 -mr-1.5 cursor-grab text-faint opacity-0 transition-opacity group-hover:opacity-100"
+          className="-ml-1 -mr-1.5 cursor-grab text-faint opacity-0 transition-opacity group-hover:opacity-100 active:cursor-grabbing"
         >
           <GripVertical size={14} />
         </span>

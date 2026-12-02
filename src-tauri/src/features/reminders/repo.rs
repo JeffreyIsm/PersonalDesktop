@@ -30,6 +30,14 @@ pub fn starting_after(conn: &Connection, from: &str) -> AppResult<Vec<Reminder>>
     Ok(rows)
 }
 
+/// Reminders starting in `[from, to)` (RFC 3339), soonest first.
+pub fn starting_between(conn: &Connection, from: &str, to: &str) -> AppResult<Vec<Reminder>> {
+    let mut stmt =
+        conn.prepare(&format!("SELECT {COLS} FROM reminders WHERE starts_at >= ?1 AND starts_at < ?2 ORDER BY starts_at"))?;
+    let rows = stmt.query_map([from, to], map)?.collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
 pub fn get(conn: &Connection, id: &str) -> AppResult<Reminder> {
     conn.query_row(&format!("SELECT {COLS} FROM reminders WHERE id = ?1"), [id], map)
         .optional()?
