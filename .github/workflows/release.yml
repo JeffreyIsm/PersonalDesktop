@@ -51,8 +51,21 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: TickBit ${{ github.ref_name }}
-          releaseBody: Download the installer for your system below. Already have TickBit? It will offer this update automatically.
+          releaseBody: "Windows: download TickBit-setup.exe below. If Windows says \"unknown publisher\", click More info, then Run anyway. Already have TickBit? It will offer this update automatically."
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+
+      # A copy of the installer under a fixed name, so one link always downloads
+      # the newest version: .../releases/latest/download/TickBit-setup.exe
+      - name: Attach fixed-name Windows installer
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if (-not $setup) { throw "No NSIS installer found" }
+          Copy-Item $setup.FullName TickBit-setup.exe
+          gh release upload "${{ github.ref_name }}" TickBit-setup.exe --clobber
