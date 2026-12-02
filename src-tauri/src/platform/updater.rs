@@ -76,7 +76,15 @@ pub fn info(app: &AppHandle) -> UpdateInfo {
 }
 
 /// Fire-and-forget check used by the startup and daily triggers.
+/// Development builds never update themselves: they'd install the released app
+/// over the top, and their baked-in version can lag behind package.json.
+const UPDATES_ENABLED: bool = !cfg!(debug_assertions);
+const DEV_BUILD_MESSAGE: &str = "Updates are off in development builds. Installed copies update normally.";
+
 pub fn check_in_background(app: &AppHandle) {
+    if !UPDATES_ENABLED {
+        return;
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let _ = check(&app).await;
@@ -186,10 +194,16 @@ pub fn update_status(app: AppHandle) -> UpdateInfo {
 
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> AppResult<UpdateInfo> {
+    if !UPDATES_ENABLED {
+        return Err(invalid(DEV_BUILD_MESSAGE));
+    }
     check(&app).await
 }
 
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> AppResult<()> {
+    if !UPDATES_ENABLED {
+        return Err(invalid(DEV_BUILD_MESSAGE));
+    }
     install(&app)
 }

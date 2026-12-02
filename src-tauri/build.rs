@@ -62,6 +62,9 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn main() {
+    // The app version comes from package.json (tauri.conf.json "version"), so a
+    // version bump must rebuild the binary even when no Rust code changed.
+    println!("cargo:rerun-if-changed=../package.json");
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
     )
